@@ -1,0 +1,4 @@
+{
+  "_comment": "List real mandolin samples here to replace the built-in pluck synth. midi = the sample's recorded pitch (C#4 = 61). Leave files empty to use the synth.",
+  "files": []
+}

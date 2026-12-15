@@ -1,0 +1,755 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#000000">
+<title>Jaladarangam</title>
+<style>
+/* =====================================================================
+   STYLE
+   ===================================================================== */
+:root {
+  --bg: #030304;
+  --fg: #b9b4a8;
+  --fg-dim: #6d6a62;
+  --line: rgba(185, 180, 168, 0.07);
+  --accent: #c9a86a;
+}
+* { box-sizing: border-box; }
+html, body {
+  margin: 0; padding: 0; height: 100%; width: 100%;
+  background: var(--bg); color: var(--fg);
+  font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  overflow: hidden; overscroll-behavior: none;
+  touch-action: none;
+  -webkit-user-select: none; user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%;
+}
+#stage { position: fixed; inset: 0; touch-action: none; }
+#viz { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+#divider {
+  position: absolute; top: 8%; bottom: 8%; left: 50%; width: 1px;
+  background: var(--line); pointer-events: none;
+}
+.screen {
+  position: fixed; inset: 0; z-index: 20;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  text-align: center; padding: 24px; background: var(--bg);
+}
+.screen[hidden] { display: none; }
+#begin h1 { font-weight: 300; letter-spacing: 0.12em; font-size: 28px; margin: 0 0 12px; color: var(--accent); }
+#begin .tap { font-size: 20px; font-weight: 300; margin: 10px 0 18px; }
+#begin p { margin: 4px 0; color: var(--fg-dim); max-width: 34em; font-size: 13px; }
+#begin #loadStatus { margin-top: 14px; font-size: 12px; }
+#rotate { z-index: 30; display: none; }
+@media (orientation: portrait) { #rotate { display: flex; } }
+#rotate .icon { font-size: 40px; margin-bottom: 12px; transform: rotate(90deg); }
+
+#gear {
+  position: fixed; z-index: 10; top: max(8px, env(safe-area-inset-top)); right: max(10px, env(safe-area-inset-right));
+  width: 40px; height: 40px; border: 0; border-radius: 50%;
+  background: transparent; color: var(--fg-dim); opacity: 0.35; font-size: 20px;
+  touch-action: manipulation;
+}
+#menu {
+  position: fixed; z-index: 15; top: 0; right: 0; bottom: 0; width: min(380px, 70vw);
+  background: rgba(10, 10, 12, 0.97); border-left: 1px solid var(--line);
+  padding: max(14px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 14px 16px;
+  overflow-y: auto; touch-action: pan-y; -webkit-overflow-scrolling: touch;
+}
+#menu[hidden] { display: none; }
+#menu h2 { font-size: 14px; font-weight: 500; letter-spacing: 0.1em; margin: 2px 0 10px; color: var(--accent); }
+#menu label.row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--line); }
+#menu select, #menu input[type=range] { max-width: 55%; }
+#menu select { background: #141417; color: var(--fg); border: 1px solid #2a2a2e; border-radius: 6px; padding: 4px 6px; font-size: 14px; }
+#menu button { background: #18181b; color: var(--fg); border: 1px solid #2a2a2e; border-radius: 8px; padding: 8px 12px; margin: 10px 8px 0 0; font-size: 14px; }
+#menu .note { color: var(--fg-dim); font-size: 12px; margin-top: 12px; }
+
+#debug {
+  position: fixed; z-index: 12; left: max(8px, env(safe-area-inset-left)); top: max(6px, env(safe-area-inset-top));
+  font: 11px/1.35 ui-monospace, Menlo, Consolas, monospace; color: #8fa68a;
+  white-space: pre; pointer-events: none; opacity: 0.85;
+}
+#debug[hidden] { display: none; }
+</style>
+</head>
+<body>
+
+<div id="stage">
+  <canvas id="viz"></canvas>
+  <div id="divider"></div>
+</div>
+
+<div id="debug" hidden></div>
+
+<button id="gear" aria-label="Settings">&#9881;</button>
+
+<div id="menu" hidden>
+  <h2>JALADARANGAM</h2>
+  <label class="row">Raga <select id="setRaga"></select></label>
+  <label class="row">Tonic (Sa) <select id="setTonic"></select></label>
+  <label class="row">Volume <input id="setVolume" type="range" min="0" max="1" step="0.01"></label>
+  <label class="row">Debug overlay <input id="setDebug" type="checkbox"></label>
+  <div>
+    <button id="btnTestScale">Play arohanam</button>
+    <button id="btnClose">Close</button>
+  </div>
+  <p class="note">Step 1 prototype: left half plays Sa, right half plays Pa.
+    Finger mapping arrives in step 2. On desktop: A S D F / J K L ; play the
+    eight swaras (Shift = octave up, Ctrl = octave down).</p>
+  <p class="note">iPhone: if you hear nothing, check the ring/silent switch and the volume buttons.</p>
+</div>
+
+<div id="begin" class="screen">
+  <h1>JALADARANGAM</h1>
+  <div class="tap">Tap anywhere to begin</div>
+  <p>Lay the phone flat in landscape and rest one hand on it.</p>
+  <p>iPhone: the ring/silent switch can mute web audio. If you hear nothing, flip it to ring.</p>
+  <p id="loadStatus">preparing sounds…</p>
+</div>
+
+<div id="rotate" class="screen">
+  <div class="icon">&#9647;</div>
+  <div>Please rotate your phone to landscape.</div>
+</div>
+
+<script>
+'use strict';
+/* =====================================================================
+   JALADARANGAM: an eyes-free raga instrument where your fingers are
+   the swaras.
+
+   File map (each section is self-contained so it can later become its
+   own module in a real repo):
+     1. CONFIG    : every tunable value
+     2. MUSIC     : pure: ragas, swara -> pitch           (@module music)
+     3. AUDIO     : Web Audio engine: pluck synth, samples, voices, limiter
+     4. INPUT     : touch / pointer / keyboard normalization
+     5. UI        : begin screen, gear menu, debug overlay, viz canvas
+     6. APP       : glue: input -> music -> audio
+   Coming in later steps: INFERENCE (pure), GESTURES (pure), FEEDBACK
+   (haptics, cues, wake lock), LOGGING.
+   ===================================================================== */
+
+/* =====================================================================
+   1. CONFIG
+   ===================================================================== */
+const CONFIG = {
+  music: {
+    tonic: 'C#',            // pitch class of Sa
+    tonicOctave: 4,         // scientific octave of the middle Sa (C#4 = MIDI 61)
+    raga: 'mayamalavagowla',
+    missingSlot: 'repeat',  // pentatonic ragas: 'repeat' (play next raga note up) | 'disable'
+    octaves: [-1, 0, 1],    // octave shifts the instrument can reach
+  },
+  layout: {
+    // Notes per half, in finger order (index -> little). Halves are named by
+    // pitch ('lower'/'upper'); which screen side each is on depends on handedness.
+    halves: {
+      lower: ['Sa', 'Ri', 'Ga', 'Ma'],
+      upper: ['Pa', 'Da', 'Ni', "Sa'"],
+    },
+    fingerOrder: ['index', 'middle', 'ring', 'little'],
+    thumbRole: 'anchor',    // thumb plays no note
+    handedness: 'right',    // 'right' | 'left' (mirrors halves and finger order)
+  },
+  audio: {
+    latencyHint: 'interactive',
+    masterVolume: 0.8,
+    noteGain: 0.75,
+    voiceStealFadeMs: 12,   // fade when a finger re-strikes its own voice
+    maxVoices: 24,
+    keepAlive: true,        // near-silent loop so the output never idles to sleep
+    limiter: { threshold: -10, knee: 6, ratio: 12, attack: 0.002, release: 0.15 },
+    pluck: {                // Karplus-Strong fallback voice
+      t60AtRef: 3.2,        // seconds to -60 dB at the reference frequency
+      refHz: 277,
+      minT60: 1.1, maxT60: 4.2,
+      softness: 0.55,       // excitation low-pass (0 = bright noise, 0.9 = very soft)
+      pluckPosition: 0.14,  // fraction of string length (comb filter on excitation)
+      courseDetuneCents: 1.5, // mandolin double course: two strings, +/- detune
+      peak: 0.6,
+    },
+    samples: {
+      manifestUrl: 'samples/mandolin/manifest.json', // {"files":[{"file":"x.wav","midi":61}]}
+    },
+  },
+  ui: {
+    debug: true,            // STEP 1: on by default for the latency check
+  },
+};
+
+/* =====================================================================
+   2. MUSIC (pure: no DOM, no audio; unit-tested in Node)
+   ===================================================================== */
+/*@module music*/
+const Music = (() => {
+  const PITCH_CLASSES = {
+    'C': 0, 'C#': 1, 'Db': 1, 'D': 2, 'D#': 3, 'Eb': 3, 'E': 4, 'F': 5,
+    'F#': 6, 'Gb': 6, 'G': 7, 'G#': 8, 'Ab': 8, 'A': 9, 'A#': 10, 'Bb': 10, 'B': 11,
+  };
+  const TONIC_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+
+  // The eight finger slots, low to high.
+  const SLOTS = ['Sa', 'Ri', 'Ga', 'Ma', 'Pa', 'Da', 'Ni', "Sa'"];
+
+  // Swara variants -> semitones above Sa.
+  const VARIANTS = {
+    S: 0, R1: 1, R2: 2, R3: 3, G1: 2, G2: 3, G3: 4, M1: 5, M2: 6,
+    P: 7, D1: 8, D2: 9, D3: 10, N1: 9, N2: 10, N3: 11, "S'": 12,
+  };
+
+  // Each raga maps a slot to a swara variant, or null if the raga omits it.
+  // gamakaProfile is a design hook for raga-aware gamaka (see DESIGN.md);
+  // null everywhere in v0.
+  const sw = (variant, gamakaProfile = null) => ({ variant, semi: VARIANTS[variant], gamakaProfile });
+  const RAGAS = {
+    mayamalavagowla: {
+      name: 'Mayamalavagowla', melakarta: 15,
+      swaras: { Sa: sw('S'), Ri: sw('R1'), Ga: sw('G3'), Ma: sw('M1'), Pa: sw('P'), Da: sw('D1'), Ni: sw('N3'), "Sa'": sw("S'") },
+    },
+    shankarabharanam: {
+      name: 'Shankarabharanam', melakarta: 29,
+      swaras: { Sa: sw('S'), Ri: sw('R2'), Ga: sw('G3'), Ma: sw('M1'), Pa: sw('P'), Da: sw('D2'), Ni: sw('N3'), "Sa'": sw("S'") },
+    },
+    kharaharapriya: {
+      name: 'Kharaharapriya', melakarta: 22,
+      swaras: { Sa: sw('S'), Ri: sw('R2'), Ga: sw('G2'), Ma: sw('M1'), Pa: sw('P'), Da: sw('D2'), Ni: sw('N2'), "Sa'": sw("S'") },
+    },
+    kalyani: {
+      name: 'Kalyani', melakarta: 65,
+      swaras: { Sa: sw('S'), Ri: sw('R2'), Ga: sw('G3'), Ma: sw('M2'), Pa: sw('P'), Da: sw('D2'), Ni: sw('N3'), "Sa'": sw("S'") },
+    },
+    mohanam: {
+      name: 'Mohanam', janya: 'Harikambhoji (28)',
+      swaras: { Sa: sw('S'), Ri: sw('R2'), Ga: sw('G3'), Ma: null, Pa: sw('P'), Da: sw('D2'), Ni: null, "Sa'": sw("S'") },
+    },
+  };
+
+  function tonicMidi(tonic, octave) {
+    const pc = PITCH_CLASSES[tonic];
+    if (pc === undefined) throw new Error('Unknown tonic: ' + tonic);
+    return 12 * (octave + 1) + pc; // C4 = 60
+  }
+
+  /**
+   * Resolve a finger slot to a pitch in the raga.
+   * Returns { slot, swara (displayed slot name), variant, semi, gamakaProfile }
+   * or null when the slot is disabled.
+   * missingSlot 'repeat': a slot the raga omits plays the next raga note up.
+   */
+  function resolveSlot(ragaKey, slot, missingSlot = 'repeat') {
+    const raga = RAGAS[ragaKey];
+    if (!raga) throw new Error('Unknown raga: ' + ragaKey);
+    let i = SLOTS.indexOf(slot);
+    if (i < 0) throw new Error('Unknown slot: ' + slot);
+    let entry = raga.swaras[SLOTS[i]];
+    if (!entry) {
+      if (missingSlot !== 'repeat') return null;
+      while (!entry && i < SLOTS.length - 1) entry = raga.swaras[SLOTS[++i]];
+      if (!entry) return null;
+    }
+    return { slot, swara: SLOTS[i], variant: entry.variant, semi: entry.semi, gamakaProfile: entry.gamakaProfile };
+  }
+
+  function midiFor(baseMidi, semi, octaveShift = 0) { return baseMidi + semi + 12 * octaveShift; }
+  function midiToHz(midi) { return 440 * Math.pow(2, (midi - 69) / 12); }
+
+  /** Every integer MIDI note the instrument can play in this raga (for pre-rendering). */
+  function playableMidis(ragaKey, baseMidi, octaves, missingSlot = 'repeat') {
+    const set = new Set();
+    for (const slot of SLOTS) {
+      const r = resolveSlot(ragaKey, slot, missingSlot);
+      if (!r) continue;
+      for (const o of octaves) set.add(midiFor(baseMidi, r.semi, o));
+    }
+    return [...set].sort((a, b) => a - b);
+  }
+
+  return { PITCH_CLASSES, TONIC_NAMES, SLOTS, VARIANTS, RAGAS, tonicMidi, resolveSlot, midiFor, midiToHz, playableMidis };
+})();
+/*@end music*/
+
+/* =====================================================================
+   3. AUDIO (Web Audio engine)
+   Latency rules: context created and buffers rendered before the first
+   touch; notes start straight from the input handler with start(0);
+   no timers, no awaits, no allocation-heavy work in the trigger path.
+   ===================================================================== */
+const AudioEngine = (() => {
+  const A = CONFIG.audio;
+  let ctx = null, master = null, limiter = null, voiceBus = null;
+  const pluckCache = new Map();    // midi -> AudioBuffer (Karplus-Strong)
+  let samples = null;              // [{midi, buffer}] sorted, if real samples loaded
+  const voices = new Map();        // voiceKey -> {src, gain, startedAt}
+  let unlocked = false;
+
+  function init() {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    try { ctx = new AC({ latencyHint: A.latencyHint }); }
+    catch (e) { ctx = new AC(); }
+    limiter = ctx.createDynamicsCompressor();
+    const L = A.limiter;
+    limiter.threshold.value = L.threshold; limiter.knee.value = L.knee;
+    limiter.ratio.value = L.ratio; limiter.attack.value = L.attack; limiter.release.value = L.release;
+    master = ctx.createGain();
+    master.gain.value = A.masterVolume;
+    voiceBus = ctx.createGain();
+    voiceBus.connect(master);
+    master.connect(limiter);
+    limiter.connect(ctx.destination);
+    return ctx;
+  }
+
+  // ---- Karplus-Strong pluck, pre-rendered offline into a buffer ----------
+  function rng32(seed) { // mulberry32: deterministic noise per note
+    let a = seed >>> 0;
+    return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  }
+
+  function ksString(out, sr, f, t60, amp, rand, P) {
+    const N = sr / f;                    // loop length in samples
+    const L = Math.max(2, Math.floor(N - 0.6));
+    const d = N - 0.5 - L;               // fractional delay for the all-pass (0.1..1.1)
+    const C = (1 - d) / (1 + d);
+    const buf = new Float32Array(L);
+    // Excitation: soft (low-passed) noise, then pluck-position comb.
+    let lp = 0;
+    for (let i = 0; i < L; i++) { lp += (1 - P.softness) * ((rand() * 2 - 1) - lp); buf[i] = lp; }
+    const pp = Math.max(1, Math.round(P.pluckPosition * L));
+    const ex = buf.slice();
+    let mean = 0;
+    for (let i = 0; i < L; i++) { buf[i] = ex[i] - (i >= pp ? ex[i - pp] : 0); mean += buf[i]; }
+    mean /= L;
+    let pk = 1e-9;
+    for (let i = 0; i < L; i++) { buf[i] -= mean; pk = Math.max(pk, Math.abs(buf[i])); }
+    for (let i = 0; i < L; i++) buf[i] /= pk;
+    // Loop gain chosen so the note reaches -60 dB after t60 seconds.
+    const perPeriod = Math.pow(0.001, 1 / (t60 * f));
+    const rho = Math.min(0.99995, perPeriod / Math.cos(Math.PI * f / sr));
+    let prev = 0, apIn = 0, apOut = 0, idx = 0;
+    for (let n = 0; n < out.length; n++) {
+      const cur = buf[idx];
+      out[n] += cur * amp;
+      const v = rho * 0.5 * (cur + prev);   // one-zero low-pass (0.5 sample delay)
+      prev = cur;
+      const y = C * v + apIn - C * apOut;    // all-pass fine tuning
+      apIn = v; apOut = y;
+      buf[idx] = y;
+      if (++idx === L) idx = 0;
+    }
+  }
+
+  function renderPluck(midi) {
+    const P = A.pluck, sr = ctx.sampleRate;
+    const f = Music.midiToHz(midi);
+    const t60 = Math.min(P.maxT60, Math.max(P.minT60, P.t60AtRef * Math.sqrt(P.refHz / f)));
+    const len = Math.ceil((t60 + 0.05) * sr);
+    const out = new Float32Array(len);
+    const rand = rng32(midi * 7919 + 17);
+    const c = P.courseDetuneCents;
+    ksString(out, sr, f * Math.pow(2, -c / 1200), t60, 0.5, rand, P);
+    ksString(out, sr, f * Math.pow(2, +c / 1200), t60, 0.5, rand, P);
+    let pk = 1e-9;
+    for (let n = 0; n < len; n++) pk = Math.max(pk, Math.abs(out[n]));
+    const g = P.peak / pk;
+    const fadeLen = Math.floor(0.04 * sr);
+    for (let n = 0; n < len; n++) {
+      let s = out[n] * g;
+      if (n > len - fadeLen) s *= (len - n) / fadeLen;
+      out[n] = s;
+    }
+    const ab = ctx.createBuffer(1, len, sr);
+    if (ab.copyToChannel) ab.copyToChannel(out, 0); else ab.getChannelData(0).set(out);
+    return ab;
+  }
+
+  /** Render every pitch we might need now, outside the trigger path. */
+  function prerender(midis) {
+    const t0 = performance.now();
+    let n = 0;
+    for (const m of midis) if (!pluckCache.has(m)) { pluckCache.set(m, renderPluck(m)); n++; }
+    return { rendered: n, ms: performance.now() - t0 };
+  }
+
+  // ---- Optional real samples ----------------------------------------------
+  function decode(arrayBuf) {
+    return new Promise((res, rej) => {
+      const p = ctx.decodeAudioData(arrayBuf, res, rej); // callback form for old Safari
+      if (p && p.then) p.then(res, rej);
+    });
+  }
+  async function loadSamples() {
+    const url = A.samples.manifestUrl;
+    if (!url || location.protocol === 'file:') return 0;
+    try {
+      const r = await fetch(url, { cache: 'no-cache' });
+      if (!r.ok) return 0;
+      const man = await r.json();
+      const base = url.slice(0, url.lastIndexOf('/') + 1);
+      const loaded = [];
+      for (const f of (man.files || [])) {
+        try {
+          const ar = await (await fetch(base + f.file)).arrayBuffer();
+          loaded.push({ midi: f.midi, buffer: await decode(ar) });
+        } catch (e) { console.warn('Sample failed:', f.file, e); }
+      }
+      if (loaded.length) samples = loaded.sort((a, b) => a.midi - b.midi);
+      return loaded.length;
+    } catch (e) { return 0; }
+  }
+
+  function pickBuffer(midi) {
+    const m = Math.round(midi);
+    if (samples) {
+      let best = samples[0];
+      for (const s of samples) if (Math.abs(s.midi - midi) < Math.abs(best.midi - midi)) best = s;
+      return { buffer: best.buffer, rate: Math.pow(2, (midi - best.midi) / 12) };
+    }
+    let buf = pluckCache.get(m);
+    if (!buf) { buf = renderPluck(m); pluckCache.set(m, buf); } // should not happen if prerendered
+    return { buffer: buf, rate: Math.pow(2, (midi - m) / 12) };
+  }
+
+  // ---- Unlock / keep-alive --------------------------------------------------
+  /** Must be called synchronously inside a user gesture handler. */
+  function unlock() {
+    // iOS 17+: ask for the 'playback' audio session so the silent switch does
+    // not mute us (to verify on device; harmless where unsupported).
+    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
+    if (ctx.state !== 'running') ctx.resume();
+    // Play a 1-sample silent buffer inside the gesture (classic iOS unlock).
+    const s = ctx.createBufferSource();
+    s.buffer = ctx.createBuffer(1, 1, ctx.sampleRate);
+    s.connect(ctx.destination); s.start(0);
+    if (!unlocked && A.keepAlive) startKeepAlive();
+    unlocked = true;
+  }
+  function startKeepAlive() {
+    // ~-100 dBFS noise loop: keeps the output stream awake on devices that
+    // power down idle audio, so the first note after a pause isn't late.
+    const len = ctx.sampleRate;
+    const b = ctx.createBuffer(1, len, ctx.sampleRate);
+    const d = b.getChannelData(0), r = rng32(1);
+    for (let i = 0; i < len; i++) d[i] = (r() * 2 - 1) * 1e-5;
+    const s = ctx.createBufferSource();
+    s.buffer = b; s.loop = true; s.connect(master); s.start(0);
+  }
+  /** Re-resume if the OS interrupted us (phone call, tab switch). Cheap; call on every touch. */
+  function ensureRunning() { if (ctx.state !== 'running') ctx.resume(); }
+
+  // ---- Voices ----------------------------------------------------------------
+  /**
+   * Start a note now. voiceKey identifies the finger: re-striking the same
+   * key replaces only that finger's previous voice.
+   */
+  function noteOn(voiceKey, midi, velocity = 1) {
+    const now = ctx.currentTime;
+    const old = voices.get(voiceKey);
+    if (old) release(old, now, A.voiceStealFadeMs / 1000);
+    if (voices.size >= A.maxVoices) { // steal the oldest voice
+      let oldestKey = null, oldest = Infinity;
+      for (const [k, v] of voices) if (v.startedAt < oldest) { oldest = v.startedAt; oldestKey = k; }
+      if (oldestKey !== null) { release(voices.get(oldestKey), now, 0.03); voices.delete(oldestKey); }
+    }
+    const { buffer, rate } = pickBuffer(midi);
+    const src = ctx.createBufferSource();
+    src.buffer = buffer;
+    src.playbackRate.value = rate;
+    const gain = ctx.createGain();
+    gain.gain.value = A.noteGain * velocity;
+    src.connect(gain); gain.connect(voiceBus);
+    src.start(0);
+    const v = { src, gain, startedAt: now, midi };
+    src.onended = () => { try { gain.disconnect(); } catch (e) {} if (voices.get(voiceKey) === v) voices.delete(voiceKey); };
+    voices.set(voiceKey, v);
+    return v;
+  }
+  function release(v, now, fade) {
+    try {
+      v.gain.gain.cancelScheduledValues(now);
+      v.gain.gain.setValueAtTime(v.gain.gain.value, now);
+      v.gain.gain.linearRampToValueAtTime(0, now + fade);
+      v.src.stop(now + fade + 0.005);
+    } catch (e) {}
+  }
+
+  function setVolume(x) { if (master) master.gain.setTargetAtTime(x, ctx.currentTime, 0.02); }
+
+  function latencyInfo() {
+    return {
+      state: ctx ? ctx.state : 'none',
+      sampleRate: ctx ? ctx.sampleRate : 0,
+      baseLatency: ctx && typeof ctx.baseLatency === 'number' ? ctx.baseLatency : null,
+      outputLatency: ctx && typeof ctx.outputLatency === 'number' ? ctx.outputLatency : null,
+      voices: voices.size,
+      source: samples ? `samples (${samples.length})` : `pluck synth (${pluckCache.size} buffers)`,
+    };
+  }
+
+  return { init, prerender, loadSamples, unlock, ensureRunning, noteOn, setVolume, latencyInfo, bufferFor: pickBuffer, get ctx() { return ctx; } };
+})();
+
+/* =====================================================================
+   4. INPUT
+   Normalizes touch / mouse / keyboard into
+     { id, x, y, rx, ry, t (event timestamp), source }
+   Touch Events are used for touch so that simultaneous touches arrive
+   in one batch (needed for finger-conflict resolution in step 2).
+   ===================================================================== */
+const Input = (() => {
+  let handlers = { down() {}, move() {}, up() {}, key() {} };
+  const live = new Map(); // id -> latest point (for the debug overlay)
+
+  function fromTouch(t, ev) {
+    return {
+      id: 't' + t.identifier, x: t.clientX, y: t.clientY,
+      rx: t.radiusX || 0, ry: t.radiusY || 0, force: t.force || 0,
+      t: ev.timeStamp, source: 'touch',
+    };
+  }
+  function batch(ev) { const a = []; for (let i = 0; i < ev.changedTouches.length; i++) a.push(fromTouch(ev.changedTouches[i], ev)); return a; }
+
+  function attach(el, h) {
+    handlers = Object.assign(handlers, h);
+    const opt = { passive: false };
+    el.addEventListener('touchstart', ev => { ev.preventDefault(); const pts = batch(ev); for (const p of pts) live.set(p.id, p); handlers.down(pts, ev); }, opt);
+    el.addEventListener('touchmove', ev => { ev.preventDefault(); const pts = batch(ev); for (const p of pts) live.set(p.id, p); handlers.move(pts, ev); }, opt);
+    const end = ev => { ev.preventDefault(); const pts = batch(ev); for (const p of pts) live.delete(p.id); handlers.up(pts, ev); };
+    el.addEventListener('touchend', end, opt);
+    el.addEventListener('touchcancel', end, opt);
+
+    // Mouse / pen (desktop simulation). Touch pointers are ignored here.
+    el.addEventListener('pointerdown', ev => {
+      if (ev.pointerType === 'touch') return;
+      ev.preventDefault();
+      try { el.setPointerCapture(ev.pointerId); } catch (e) {}
+      const p = { id: 'p' + ev.pointerId, x: ev.clientX, y: ev.clientY, rx: (ev.width || 0) / 2, ry: (ev.height || 0) / 2, force: ev.pressure || 0, t: ev.timeStamp, source: ev.pointerType };
+      live.set(p.id, p); handlers.down([p], ev);
+    });
+    el.addEventListener('pointermove', ev => {
+      if (ev.pointerType === 'touch' || !live.has('p' + ev.pointerId)) return;
+      const p = { id: 'p' + ev.pointerId, x: ev.clientX, y: ev.clientY, rx: 0, ry: 0, force: ev.pressure || 0, t: ev.timeStamp, source: ev.pointerType };
+      live.set(p.id, p); handlers.move([p], ev);
+    });
+    const pend = ev => {
+      if (ev.pointerType === 'touch' || !live.has('p' + ev.pointerId)) return;
+      const p = live.get('p' + ev.pointerId); live.delete(p.id); handlers.up([p], ev);
+    };
+    el.addEventListener('pointerup', pend);
+    el.addEventListener('pointercancel', pend);
+
+    window.addEventListener('keydown', ev => { if (ev.repeat) return; handlers.key(ev); });
+
+    // Kill browser gestures everywhere: zoom, long-press menu, double-tap, scroll.
+    const stop = e => e.preventDefault();
+    document.addEventListener('contextmenu', stop);
+    document.addEventListener('gesturestart', stop);
+    document.addEventListener('dblclick', stop);
+    document.addEventListener('touchmove', e => { if (!e.target.closest || !e.target.closest('#menu')) e.preventDefault(); }, opt);
+  }
+
+  return { attach, live };
+})();
+
+/* =====================================================================
+   5. UI (begin screen, gear menu, debug overlay, viz canvas)
+   ===================================================================== */
+const UI = (() => {
+  const $ = id => document.getElementById(id);
+  const canvas = $('viz'), g = canvas.getContext('2d');
+  const ripples = [];
+  let dpr = 1;
+  const lat = { last: null, samples: [] };
+
+  function resize() {
+    dpr = window.devicePixelRatio || 1;
+    canvas.width = Math.round(innerWidth * dpr); canvas.height = Math.round(innerHeight * dpr);
+  }
+
+  function ripple(x, y, label) { ripples.push({ x, y, label, born: performance.now() }); }
+
+  function recordLatency(ms) {
+    lat.last = ms; lat.samples.push(ms);
+    if (lat.samples.length > 40) lat.samples.shift();
+  }
+
+  function frame() {
+    requestAnimationFrame(frame);
+    const debug = CONFIG.ui.debug;
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, innerWidth, innerHeight);
+    const now = performance.now();
+    if (debug) {
+      for (let i = ripples.length - 1; i >= 0; i--) {
+        const r = ripples[i], age = (now - r.born) / 700;
+        if (age >= 1) { ripples.splice(i, 1); continue; }
+        g.strokeStyle = `rgba(201,168,106,${0.5 * (1 - age)})`;
+        g.lineWidth = 1.5;
+        g.beginPath(); g.arc(r.x, r.y, 18 + 40 * age, 0, Math.PI * 2); g.stroke();
+        g.fillStyle = `rgba(201,168,106,${0.8 * (1 - age)})`;
+        g.font = '15px -apple-system, sans-serif'; g.textAlign = 'center';
+        g.fillText(r.label, r.x, r.y - 30 - 40 * age);
+      }
+      for (const p of Input.live.values()) {
+        const rad = Math.max(10, p.rx || 0, p.ry || 0);
+        g.strokeStyle = 'rgba(143,166,138,0.6)'; g.lineWidth = 1;
+        g.beginPath(); g.ellipse(p.x, p.y, Math.max(10, p.rx || rad), Math.max(10, p.ry || rad), 0, 0, Math.PI * 2); g.stroke();
+      }
+      drawDebugText();
+    } else ripples.length = 0;
+  }
+
+  const f3 = s => s == null ? 'n/a' : (s * 1000).toFixed(1) + ' ms';
+  function drawDebugText() {
+    const el = $('debug');
+    const li = AudioEngine.latencyInfo();
+    const avg = lat.samples.length ? lat.samples.reduce((a, b) => a + b, 0) / lat.samples.length : null;
+    const est = (avg ?? 0) + 1000 * ((li.baseLatency ?? 0) + (li.outputLatency ?? 0));
+    const touches = [...Input.live.values()].map(p => `${p.id} (${p.x | 0},${p.y | 0}) r=${(p.rx || 0).toFixed(0)}x${(p.ry || 0).toFixed(0)}`).join('\n  ');
+    el.textContent =
+      `audio      ${li.state} @ ${li.sampleRate} Hz\n` +
+      `voice      ${li.source}, ${li.voices} sounding\n` +
+      `base lat   ${f3(li.baseLatency)}\n` +
+      `output lat ${f3(li.outputLatency)}\n` +
+      `handler    last ${lat.last == null ? 'n/a' : lat.last.toFixed(1) + ' ms'}, avg ${avg == null ? 'n/a' : avg.toFixed(1) + ' ms'}\n` +
+      `est. total ~${est.toFixed(1)} ms (+ touchscreen scan, not measurable here)\n` +
+      `touches    ${Input.live.size ? '\n  ' + touches : 'none'}`;
+  }
+
+  function setDebug(on) { CONFIG.ui.debug = on; $('debug').hidden = !on; }
+
+  function buildMenu(app) {
+    const raga = $('setRaga'), tonic = $('setTonic');
+    for (const [k, r] of Object.entries(Music.RAGAS)) raga.add(new Option(r.name, k));
+    for (const t of Music.TONIC_NAMES) tonic.add(new Option(t, t));
+    raga.value = CONFIG.music.raga; tonic.value = CONFIG.music.tonic;
+    $('setVolume').value = CONFIG.audio.masterVolume;
+    $('setDebug').checked = CONFIG.ui.debug;
+    raga.onchange = () => app.setRaga(raga.value);
+    tonic.onchange = () => app.setTonic(tonic.value);
+    $('setVolume').oninput = e => { CONFIG.audio.masterVolume = +e.target.value; AudioEngine.setVolume(+e.target.value); };
+    $('setDebug').onchange = e => setDebug(e.target.checked);
+    $('btnTestScale').onclick = () => app.playArohanam();
+    $('gear').onclick = () => { $('menu').hidden = !$('menu').hidden; };
+    $('btnClose').onclick = () => { $('menu').hidden = true; };
+  }
+
+  function init(app) {
+    resize(); window.addEventListener('resize', resize);
+    buildMenu(app);
+    setDebug(CONFIG.ui.debug);
+    requestAnimationFrame(frame);
+  }
+
+  return { init, ripple, recordLatency, setLoadStatus: s => { $('loadStatus').textContent = s; } };
+})();
+
+/* =====================================================================
+   6. APP (glue)
+   ===================================================================== */
+const App = (() => {
+  let baseMidi = 0;
+  let started = false;
+
+  // Which half a screen x falls in, by pitch. Right hand: left side = lower.
+  function halfAt(x) {
+    const leftSide = x < innerWidth / 2;
+    const lowerOnLeft = CONFIG.layout.handedness !== 'left';
+    return leftSide === lowerOnLeft ? 'lower' : 'upper';
+  }
+
+  function recompute() {
+    baseMidi = Music.tonicMidi(CONFIG.music.tonic, CONFIG.music.tonicOctave);
+    const midis = Music.playableMidis(CONFIG.music.raga, baseMidi, CONFIG.music.octaves, CONFIG.music.missingSlot);
+    return AudioEngine.prerender(midis);
+  }
+
+  /** The single place a note is played; logging/haptics hook in here later. */
+  function play(voiceKey, slot, octave, evTimeStamp, x, y) {
+    const r = Music.resolveSlot(CONFIG.music.raga, slot, CONFIG.music.missingSlot);
+    if (!r) return null;
+    AudioEngine.noteOn(voiceKey, Music.midiFor(baseMidi, r.semi, octave));
+    if (evTimeStamp != null) {
+      // Event timestamp -> sound scheduled. Old browsers used epoch ms.
+      const now = evTimeStamp > 1e12 ? Date.now() : performance.now();
+      const d = now - evTimeStamp;
+      if (d >= 0 && d < 1000) UI.recordLatency(d);
+    }
+    if (x != null) UI.ripple(x, y, r.swara + (octave > 0 ? '↑' : octave < 0 ? '↓' : ''));
+    return r;
+  }
+
+  // ---- Step 1 provisional mapping: left half = Sa, right half = Pa. ----
+  // (Not a grid: step 2 replaces this with finger inference.)
+  let strikeCount = 0;
+  function onDown(points) {
+    if (!started) return;
+    AudioEngine.ensureRunning();
+    for (const p of points) {
+      const half = halfAt(p.x);
+      const slot = CONFIG.layout.halves[half][0];
+      // Step 1 has no finger identity yet, so every strike gets its own voice
+      // (touch identifiers are reused by Android). Step 2 keys voices by finger.
+      play('s' + (strikeCount++), slot, 0, p.t, p.x, p.y);
+    }
+  }
+
+  // Desktop simulation: A S D F = lower half fingers, J K L ; = upper half.
+  const KEYMAP = { KeyA: ['lower', 0], KeyS: ['lower', 1], KeyD: ['lower', 2], KeyF: ['lower', 3],
+                   KeyJ: ['upper', 0], KeyK: ['upper', 1], KeyL: ['upper', 2], Semicolon: ['upper', 3] };
+  function onKey(ev) {
+    const m = KEYMAP[ev.code];
+    if (!m) return;
+    if (!started) { begin(); }
+    ev.preventDefault();
+    AudioEngine.ensureRunning();
+    const [half, i] = m;
+    const octave = ev.shiftKey ? 1 : (ev.ctrlKey ? -1 : 0);
+    const cx = (halfAt(innerWidth * 0.25) === half ? 0.25 : 0.75) * innerWidth;
+    play('k:' + half + i, CONFIG.layout.halves[half][i], octave, ev.timeStamp, cx + (i - 1.5) * 60, innerHeight * 0.55);
+  }
+
+  function playArohanam() {
+    // Test aid only (uses scheduled times, not the live trigger path).
+    Music.SLOTS.forEach((s, i) => setTimeout(() => play('scale', s, 0, null), i * 320));
+  }
+
+  function setRaga(k) { CONFIG.music.raga = k; recompute(); }
+  function setTonic(t) { CONFIG.music.tonic = t; recompute(); }
+
+  function begin() {
+    if (started) return;
+    AudioEngine.unlock();          // synchronously inside the gesture
+    started = true;
+    document.getElementById('begin').hidden = true;
+  }
+
+  function boot() {
+    AudioEngine.init();
+    const r = recompute();
+    UI.setLoadStatus(`ready (${r.rendered} pluck tones rendered in ${r.ms.toFixed(0)} ms)`);
+    AudioEngine.loadSamples().then(n => { if (n) UI.setLoadStatus(`ready (${n} samples loaded)`); });
+    UI.init(App);
+    Input.attach(document.getElementById('stage'), { down: onDown, key: onKey });
+    const beginEl = document.getElementById('begin');
+    // touchend/click count as user activation on iOS; guard runs once.
+    const go = e => { e.preventDefault(); begin(); };
+    beginEl.addEventListener('touchend', go, { passive: false });
+    beginEl.addEventListener('click', go);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden && started) AudioEngine.ensureRunning(); });
+  }
+
+  return { boot, setRaga, setTonic, playArohanam };
+})();
+
+App.boot();
+</script>
+</body>
+</html>
