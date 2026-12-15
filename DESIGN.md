@@ -14,6 +14,13 @@ hand never searches the layout.
 3. Gestures: swipe octave (two modes), gamakam bend.
 4. Eyes-free feedback: edge tick, half-change cue, haptics, wake lock, dim mode.
 5. Settings UI, PWA manifest, play-data logging, docs.
+6. After the first device test (v3):
+   - Halves changed from left/right to **top/bottom** (bottom = Sa Ri Ga Ma).
+   - **Two-step calibration** (one per half).
+   - **Thumb = jaru key**, plus **slide jaru**; the free vertical "gamakam" bend was renamed
+     *pitch bend*.
+   - **Instruments**: mandolin synth, plus the alto-flute samples from the hardware
+     prototype.
 
 ## Code structure
 `index.html` holds every section in order: CONFIG → MUSIC → INFERENCE → GESTURES → AUDIO →
@@ -30,15 +37,25 @@ There is no hardware finger ID on phones, so the finger is inferred from **where
 lands relative to the hand**, not relative to the screen.
 
 ### Model
-For each half (`lower` = Sa Ri Ga Ma, `upper` = Pa Da Ni Sa') the model stores the expected
+The landscape screen is split at mid-height. The **bottom** half (nearer the player) is
+`lower` = Sa Ri Ga Ma; the **top** half is `upper` = Pa Da Ni Sa'. For each half the model
+stores the expected
 screen position ("zone") of `index`, `middle`, `ring`, `little` and `thumb`, plus:
 `spacing` (mean distance between adjacent fingers at calibration), `maxDist = 1.5 × spacing`,
 `fingerRadius` (median contact radius, if the device reports it), `handedness` and
 `currentHalf`.
 
-### 1. Calibration ("hand print")
-The player rests all five fingers, relaxed, and holds still for 1 s (moving more than 30 px
-restarts the hold).
+### 1. Calibration ("hand print"), two steps
+The player rests the hand on the **bottom** half (step 1), then on the **top** half (step 2).
+Each time, all five fingers rest relaxed and hold still for 1 s; moving more than 30 px
+restarts the hold.
+- With *Thumb = jaru key* off, four fingers are enough. Then the thumb has no zone and is
+  never recognised.
+- Touches on the wrong half get a soft fail tone and "rest your hand on the bottom/top half".
+- Touches still resting from step 1 are ignored until lifted.
+- Step 2 reuses the handedness found in step 1.
+- Calibrating each half separately captures the different hand posture of a near and a far
+  reach, which one mirrored shape could not.
 - **Thumb:** if every touch reports a contact size and the largest is ≥ 1.4× the median of
   the others, that touch is the thumb (`thumbBy: 'size'`). Otherwise the thumb is the
   lowest touch on screen (`thumbBy: 'position'`). An iPad reported thumb r=42 and fingers
@@ -49,20 +66,25 @@ restarts the hold).
   leftmost; for a left hand, index is rightmost.
 - **Stored:** each finger's (and the thumb's) **offset from the centroid of the four
   fingers**, so the same shape can be placed anywhere.
-- **Fails** (soft low tone + on-screen message, lift to retry) if: fewer than five touches
-  are held still for 1.8 s, more than five touches, all lifted before the hold completes,
-  mean spacing < 22 px (bunched), or index-to-little span > 0.95 × half the screen width
-  (the hand would not fit in one half).
-- **Eyes-free:** each touch plays a soft rising tone (Sa Ri Ga Pa Da). Success plays a
-  gentle Sa-Pa-Sa' chord and, on Android, vibrates [20,70,20,70,40]. Fingers still resting
-  after success are ignored until lifted.
-- The shape is saved in `localStorage`, so calibration happens once and again on
-  **Recalibrate**.
+- **Fails** (soft low tone + on-screen message, lift to retry) if:
+  - fewer than the needed touches are held still for 1.8 s;
+  - there are too many touches;
+  - the hand is lifted before the hold completes;
+  - the hand is on the wrong half;
+  - mean spacing is < 22 px (bunched);
+  - the index-to-little span is > 0.9 × the screen width.
+- **Eyes-free:** each touch plays a soft rising tone (Sa Ri Ga Pa Da), an octave higher in
+  step 2.
+  - Step 1 success plays a two-note chime.
+  - Step 2 success plays a fuller Sa-Ga-Pa-Sa' chord and, on Android, vibrates.
+- The two shapes are saved in `localStorage` (`jdg.shapes.v2`), so calibration happens once
+  and again on **Recalibrate**. They are reused only if the screen size is within 15% of the
+  calibrated one, and, when the thumb jaru is on, only if a thumb was recorded.
 
 ### 2. Hand anchor per half
-Each half's zones start as the calibration shape **centered in that half** at the height the
-hand was calibrated. The half where calibration happened keeps the measured position.
-Zones are clamped so the four fingers stay inside their half (the thumb may overhang).
+Each half's zones start at the shape and position measured for that half. Without a
+calibration (desktop, or first boot on a mouse), a default hand is centered at 72% / 26% of
+the screen height.
 
 ### 3. Classifying touches
 For each `touchstart` batch:
@@ -73,8 +95,9 @@ For each `touchstart` batch:
      one translation (`fitChord`) and pick the better half.
    - Else, pick the half whose zones are nearest.
    - **Hysteresis:** switching away from the current half needs a 25% better fit.
-2. **Thumb:** a touch with clearly thumb-sized contact near the thumb zone, or nearer the
-   thumb zone than any finger zone. It plays nothing.
+2. **Thumb** (only if the half has a calibrated thumb zone): a touch with clearly
+   thumb-sized contact near the thumb zone, or nearer the thumb zone than any finger zone.
+   It plays nothing; it is the jaru key (below).
 3. **Fingers:** an order-preserving assignment (dynamic programming) of touches to the
    fingers not already held. Touches sorted along the hand map to fingers in index→little
    order, minimizing total distance. A touch farther than `maxDist` from every zone stays
@@ -108,7 +131,7 @@ by finger, so re-striking a finger replaces only that finger's note.
 | `calibrationStillPx` | 30 | Movement that restarts the hold |
 | `calibrationStallMs` | 1800 | Fewer than 5 held this long → retry cue |
 | `thumbRadiusRatio` | 1.4 | Thumb-by-size threshold |
-| `maxSpanOfHalf` | 0.95 | Max index-to-little span, × half width |
+| `maxSpanOfWidth` | 0.9 | Max index-to-little span, × screen width |
 | `maxDistFactor` | 1.5 | Reject beyond this × spacing |
 | `alpha` / `anchorAlpha` | 0.2 / 0.1 | Drift EMA for struck finger / rest of hand |
 | `halfSwitchMargin` | 0.25 | Hysteresis for changing halves |
@@ -116,7 +139,11 @@ by finger, so re-striking a finger replaces only that finger's note.
 | `swipeThresholdPx` / `swipeWindowMs` | 25 / 250 | Octave swipe |
 | `swipeVerticality` | 1.2 | \|dy\| ≥ 1.2 × \|dx\| |
 | `crossfadeMs` | 30 | Octave crossfade |
-| `gamakamRange` / `gamakamPxPerSemitone` | 2 / 28 | Bend range and sensitivity |
+| `jaruStepFactor` / `jaruMinStepPx` | 0.5 / 24 | Slide distance per jaru step: 0.5 × finger spacing, at least 24 px |
+| `jaruHysteresis` | 0.15 | Fraction of a step: enter at 0.85 step, leave below 0.7 |
+| `jaruMaxSteps` | 3 | Furthest slide, in swaras |
+| `jaruGlideMs` | 200 | Glide time (slide and thumb), as on the hardware |
+| `gamakamRange` / `gamakamPxPerSemitone` | 2 / 28 | Pitch-bend range and sensitivity |
 | `oneEuro` | minCutoff 1.5, beta 0.02 | Bend smoothing |
 
 ## Gestures
@@ -127,10 +154,30 @@ by finger, so re-striking a finger replaces only that finger's note.
     it sounds like the same string re-tuned, not a second pluck.
   - `wait-for-gesture`: silent until a swipe, the end of the 250 ms window, or lift. This
     trades latency for a single clean note; compare by feel.
-- **Gamakam** (off by default): once the octave window has passed, vertical movement of the
-  held finger bends the pitch, ±2 semitones at 28 px/semitone, smoothed with a one-euro
-  filter and applied via `playbackRate`. The bend stays where it is on lift (the note
-  decays).
+- **Slide jaru:** while a finger is held, horizontal movement (|dx| ≥ |dy|) glides its
+  note to a neighbouring **raga swara**.
+  - Right = up one swara, left = down one swara: Ri + right → Ga, Ni + left → Da. For a left
+    hand it is mirrored (toward the little finger = up).
+  - Each step is 0.5 × finger spacing (≥ 24 px), with hysteresis so a wobble at the boundary
+    does not flutter. Up to 3 steps; sliding back returns.
+  - Steps follow the raga (`Music.stepSwara`), so Mohanam's Ga + right is Pa, and Sa' + right
+    continues into the next octave.
+  - A slide started before the octave window closes blocks the octave flick, so a sideways
+    slide never changes octave.
+  - The glide is an exponential `playbackRate` ramp (200 ms) on the existing voice: no new
+    pluck.
+- **Thumb jaru** (on by default; mirrors the hardware prototype's gamakam key):
+  - While the thumb rests, a finger press does not pluck. Instead the most recently played
+    voice, if still ringing, glides over 200 ms to the new finger's swara, **in the octave
+    nearest the ringing note** (`Music.nearestOctave`).
+  - The voice is handed to the new finger, so lifting or re-striking that finger acts on the
+    glided note.
+  - If nothing is ringing, the press plucks normally.
+  - The thumb also pins the half: while it rests, the hand can't change halves.
+- **Pitch bend** (was "gamakam"; off by default): once the octave window has passed,
+  vertical movement of the held finger bends the pitch, ±2 semitones at 28 px/semitone,
+  smoothed with a one-euro filter and applied via `playbackRate`. The bend stays where it is
+  on lift (the note decays).
 
 ## Audio
 Web Audio. The context is created at load. Every playable pitch of the current raga is
@@ -139,7 +186,22 @@ paired course; soft low-passed excitation; pluck-position comb; T60 ≈ 3.2 s at
 takes ~60–90 ms for 22 notes, at load and on raga/tonic change. The trigger path is
 `touchstart → classify (pure, < 0.1 ms) → createBufferSource().start(0)`, with no timers or
 awaits. Other details:
-- Real samples are optional through `samples/mandolin/manifest.json`.
+- **Instruments** (`CONFIG.instruments`), chosen in the gear menu:
+  - **Mandolin:** the synth above. Real recordings can be listed in
+    `samples/mandolin/manifest.json` (empty now).
+  - **Flute (alto):** the 37 University of Iowa alto-flute notes (G3–G6, MIDI 55–91) used in
+    the Jaladarangam hardware prototype, copied unchanged into `samples/flute/`.
+    - `tools/prepare_flute.py` writes `manifest.json` with each file's pitch, onset (−30 dB
+      re peak, 5 ms pre-roll; all 0 because the files already start at the onset) and a
+      gain that matches loudness (RMS −20 dB, no clipping; the source levels range over
+      ~17×).
+    - Envelope `sustained`: the note plays while the finger is down and fades in 50 ms on
+      lift, as on the hardware.
+    - The samples are not looped, so a held note ends with the recording (~3–4 s).
+- **Lazy loading:** only the files nearest the current raga's playable notes are fetched
+  (about 20, 4 at a time), on instrument, raga or tonic change. Each note uses the nearest
+  sample, pitch-shifted by `playbackRate`. Until the samples arrive the synth plays, so
+  there is never silence.
 - A DynamicsCompressor acts as limiter.
 - A −100 dBFS keep-alive loop stops devices from idling the output.
 - Cue tones (calibration, edge tick, half change) are short oscillators. They sit at or
@@ -151,8 +213,14 @@ awaits. Other details:
 |---|---|---|
 | Default Sa | C#4 (MIDI 61). Octave −1/0/+1 spans C#3 to C#6 | Mid mandolin range |
 | Touch API | Touch Events for touch, Pointer Events for mouse/pen | Simultaneous touches can arrive in one `changedTouches` batch |
+| Halves | Top/bottom; bottom (near the player) = Sa Ri Ga Ma | Player's choice after the first test. Pitch rises away from the body |
+| Thumb | Jaru key by default; toggle off for 4-finger play | Player's choice. Mirrors the hardware's gamakam key |
+| Jaru direction | Slide right = up a swara, left = down | Player's choice ("Ri, slide right → Ga; Ni, slide left → Da") |
+| Jaru target octave (thumb) | Nearest to the ringing note | Same as the hardware (`nearest_octave_hz`) |
+| Jaru while thumb rests and nothing rings | Plain pluck | Never silent |
+| Flute below G3 | Pitch-shifted from G3 | Only the recorded range is shipped |
 | Missing slots (Mohanam) | `repeat`: the slot plays the next raga note up (Ma → Pa, Ni → Sa'). `disable` available | "No wrong notes", and every finger always sounds |
-| Left-handed mode | Mirrors both the finger order and the halves, so pitch always rises index → little | One mental model for both hands |
+| Left-handed mode | Mirrors the finger order and the slide direction, so pitch always rises index → little | One mental model for both hands |
 | Voice per finger | Voice key = finger (not finger+half) | A finger is one string. Re-striking it, in either half, replaces its note |
 | Half lock | While any finger/thumb rests, the half can't change | One hand. Avoids flicker near the divider |
 | Handedness | Auto-detected at calibration (thumb side) | Eyes-free, and nothing to set |
@@ -160,7 +228,7 @@ awaits. Other details:
 | Bend after lift | Kept | A plucked note decays where it was left |
 | iOS silent switch | `navigator.audioSession.type = 'playback'` where present (**to verify** on device), plus a UI note | May let audio bypass the switch on newer iOS |
 | Handler latency on iOS | Hidden when > 100 ms | iPad showed a constant ~205 ms while play felt instant. Safari's touch `timeStamp` apparently uses another clock (**to verify**) |
-| Desktop | No calibration; a built-in default hand | You can't put five fingers on a mouse |
+| Desktop | No calibration; a built-in default hand. `ASDF` / `JKL;` play, Space = thumb | You can't put five fingers on a mouse |
 | Logging persistence | Off by default; in-memory per session; export as JSON | Privacy first; opt-in to keep |
 
 ---
@@ -242,7 +310,9 @@ gamakaProfile: {
    `default` gamaka, rendered as a `playbackRate` automation curve on the sounding voice.
 2. Author profiles for the five shipped ragas with a Carnatic musician, starting with
    Kharaharapriya and Shankarabharanam.
-3. Allow the continuous gamakam bend and the idiomatic profile to coexist (bend = free
+3. Slide jaru and thumb jaru already exist as the first *idiomatic* gamakas (a raga-aware
+   step to the neighbouring swara). Next: kampita and nokku driven by the profile.
+4. Allow the continuous pitch bend and the idiomatic profile to coexist (bend = free
    expression; gesture = idiom).
 
 ## Ideas for v1
@@ -256,4 +326,8 @@ gamakaProfile: {
 - Use the contact ellipse orientation (where reported) as another finger cue.
 - A gentle "breath" mode for the calm-study: a slow drone pulse at a resting breathing rate,
   with no instruction to follow it.
-- Sample a real mandolin (both strings of a course) at 3–4 roots per octave.
+- Use the hardware prototype's real mandolin recordings (Sa–Pa, mid octave). They are
+  24-bit stereo and large, so they would need trimming first. Or sample a mandolin (both
+  strings of a course) at 3–4 roots per octave.
+- Loop points for flute samples, so a held flute note can sustain indefinitely.
+- More instruments from the hardware set (guitar, double bass).

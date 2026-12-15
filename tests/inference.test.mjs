@@ -5,8 +5,10 @@ import { loadModule } from './load-module.mjs';
 
 const Inference = loadModule('inference', 'Inference');
 const Gestures = loadModule('gestures', 'Gestures');
+const arr = a => [...a]; // copy arrays out of the vm realm for deepEqual
 
 // Real right hand from an iPad (CSS px, contact radius): thumb reported 42, fingers 21.
+const IPAD = { w: 1000, h: 750 };
 const IPAD_HAND = [
   { id: 't1', x: 323, y: 582, rx: 42, ry: 42 }, // thumb
   { id: 't2', x: 448, y: 264, rx: 21, ry: 21 }, // index
@@ -14,68 +16,88 @@ const IPAD_HAND = [
   { id: 't4', x: 763, y: 202, rx: 21, ry: 21 }, // ring
   { id: 't5', x: 921, y: 295, rx: 21, ry: 21 }, // little
 ];
-// A relaxed, narrower phone-sized right hand, no contact sizes (thumb found by position).
-const PHONE_HAND = [
-  { id: 'a', x: 160, y: 250 }, { id: 'b', x: 230, y: 228 }, { id: 'c', x: 300, y: 232 },
-  { id: 'd', x: 365, y: 252 }, { id: 'e', x: 95, y: 345 },
-];
+// A relaxed phone-sized right hand (no contact sizes) placed at (cx, cy) = finger centroid.
 const PHONE = { w: 844, h: 390 };
-const mirror = (pts, W) => pts.map(p => ({ ...p, x: W - p.x }));
-const shuffle = pts => [pts[3], pts[0], pts[4], pts[2], pts[1]];
+const SHAPE = [[-105, 8, 'index'], [-35, -14, 'middle'], [35, -10, 'ring'], [100, 10, 'little'], [-150, 75, 'thumb']];
+const hand = (cx, cy, { thumb = true, mirror = false } = {}) =>
+  SHAPE.filter(s => thumb || s[2] !== 'thumb').map(([dx, dy, f]) => ({ id: f, x: cx + (mirror ? -dx : dx), y: cy + dy }));
+const LOWER_HAND = hand(420, 290), UPPER_HAND = hand(420, 95);
+const shuffle = pts => [...pts].reverse();
 const t = (id, x, y, extra = {}) => ({ id, x, y, t: 0, ...extra });
 
-function calibrated(points = PHONE_HAND, screen = PHONE, opts = {}) {
-  const r = Inference.calibrate(points, opts);
-  assert.ok(r.ok, `calibration failed: ${r.reason}`);
-  return { shape: r.shape, model: Inference.createModel(r.shape, screen, opts) };
+function calibrated({ lower = LOWER_HAND, upper = UPPER_HAND, screen = PHONE, opts = {} } = {}) {
+  const L = Inference.calibrate(lower, { half: 'lower', screen, ...opts });
+  const U = Inference.calibrate(upper, { half: 'upper', screen, ...opts });
+  assert.ok(L.ok, `lower calibration failed: ${L.reason}`);
+  assert.ok(U.ok, `upper calibration failed: ${U.reason}`);
+  return Inference.createModel({ lower: L.shape, upper: U.shape }, screen, opts);
 }
 const zone = (m, half, f) => m.halves[half].zones[f];
 
 // ---------------------------------------------------------------- calibration
 test('calibration labels a right hand (thumb by size, iPad data)', () => {
-  const r = Inference.calibrate(shuffle(IPAD_HAND), {});
-  assert.ok(r.ok);
+  const r = Inference.calibrate(shuffle(IPAD_HAND), { half: 'upper', screen: IPAD });
+  assert.ok(r.ok, r.reason);
   const s = r.shape;
   assert.equal(s.handedness, 'right');
   assert.equal(s.thumbBy, 'size');
   assert.equal(s.fingerRadius, 21);
-  // index is leftmost, little rightmost
   assert.ok(s.offsets.index.x < s.offsets.middle.x && s.offsets.middle.x < s.offsets.ring.x && s.offsets.ring.x < s.offsets.little.x);
-  assert.equal(Math.round(s.thumbOffset.x), 323 - 689); // relative to finger centroid
+  assert.equal(Math.round(s.thumbOffset.x), 323 - 689); // relative to the finger centroid
 });
 
 test('calibration labels a left hand (mirrored), thumb by position', () => {
-  const r = Inference.calibrate(shuffle(mirror(PHONE_HAND, PHONE.w)), {});
-  assert.ok(r.ok);
+  const r = Inference.calibrate(hand(420, 290, { mirror: true }), { half: 'lower', screen: PHONE });
+  assert.ok(r.ok, r.reason);
   assert.equal(r.shape.handedness, 'left');
   assert.equal(r.shape.thumbBy, 'position');
-  // left hand: index is the rightmost finger
-  const o = r.shape.offsets;
+  const o = r.shape.offsets; // left hand: index is the rightmost finger
   assert.ok(o.index.x > o.middle.x && o.middle.x > o.ring.x && o.ring.x > o.little.x);
 });
 
-test('calibration fails with too few / too many / too-wide hands', () => {
-  assert.equal(Inference.calibrate(PHONE_HAND.slice(0, 4), {}).reason, 'too-few');
-  assert.equal(Inference.calibrate([...PHONE_HAND, t('z', 500, 200)], {}).reason, 'too-many');
-  // The iPad hand's fingers span 473px: fine on a 1000px-wide iPad (half = 500px),
-  // too wide for an 844px-wide phone (half = 422px).
-  assert.ok(Inference.calibrate(IPAD_HAND, { maxSpanPx: 0.95 * 1000 / 2 }).ok);
-  assert.equal(Inference.calibrate(IPAD_HAND, { maxSpanPx: 0.95 * 844 / 2 }).reason, 'too-wide');
-  const bunched = [t('a', 100, 200), t('b', 105, 200), t('c', 110, 200), t('d', 115, 200), t('e', 60, 300)];
-  assert.equal(Inference.calibrate(bunched, {}).reason, 'too-close');
+test('four-finger calibration when the thumb is not used', () => {
+  const r = Inference.calibrate(hand(420, 290, { thumb: false }), { expectThumb: false, half: 'lower', screen: PHONE });
+  assert.ok(r.ok, r.reason);
+  assert.equal(r.shape.thumbOffset, null);
+  // ...but four fingers are not enough when the thumb is the jaru key
+  assert.equal(Inference.calibrate(hand(420, 290, { thumb: false }), { expectThumb: true }).reason, 'too-few');
+  // ...and a fifth touch is still recognised as the thumb when it isn't required
+  const r5 = Inference.calibrate(LOWER_HAND, { expectThumb: false });
+  assert.ok(r5.ok && r5.shape.thumbOffset);
 });
 
-test('model places the hand in both halves, fingers inside their half', () => {
-  const { model } = calibrated();
+test('each half must be calibrated in its own half of the screen', () => {
+  assert.equal(Inference.calibrate(UPPER_HAND, { half: 'lower', screen: PHONE }).reason, 'wrong-half');
+  assert.equal(Inference.calibrate(LOWER_HAND, { half: 'upper', screen: PHONE }).reason, 'wrong-half');
+});
+
+test('calibration fails with too few / too many / bunched / too-wide hands', () => {
+  assert.equal(Inference.calibrate(LOWER_HAND.slice(0, 3), {}).reason, 'too-few');
+  assert.equal(Inference.calibrate([...LOWER_HAND, t('z', 500, 200)], {}).reason, 'too-many');
+  const bunched = [t('a', 100, 300), t('b', 105, 300), t('c', 110, 300), t('d', 115, 300), t('e', 60, 380)];
+  assert.equal(Inference.calibrate(bunched, {}).reason, 'too-close');
+  assert.equal(Inference.calibrate(IPAD_HAND, { maxSpanPx: 400 }).reason, 'too-wide');
+});
+
+test('model: bottom half = lower (Sa Ri Ga Ma), top half = upper (Pa Da Ni Sa\')', () => {
+  const model = calibrated();
   for (const f of Inference.FINGERS) {
-    assert.ok(zone(model, 'lower', f).x < PHONE.w / 2, `lower ${f}`);
-    assert.ok(zone(model, 'upper', f).x > PHONE.w / 2, `upper ${f}`);
+    assert.ok(zone(model, 'lower', f).y > PHONE.h / 2, `lower ${f}`);
+    assert.ok(zone(model, 'upper', f).y < PHONE.h / 2, `upper ${f}`);
   }
+  assert.equal(Inference.halfOfY(300, 390), 'lower');
+  assert.equal(Inference.halfOfY(100, 390), 'upper');
+});
+
+test('both halves keep their own measured positions', () => {
+  const model = calibrated({ upper: hand(560, 95) }); // top-half hand rested further right
+  assert.equal(Math.round(zone(model, 'lower', 'index').x), 420 - 105);
+  assert.equal(Math.round(zone(model, 'upper', 'index').x), 560 - 105);
 });
 
 // ---------------------------------------------------------------- classification
-test('nearest-zone classification of single taps', () => {
-  let { model } = calibrated();
+test('nearest-zone classification of single taps in both halves', () => {
+  let model = calibrated();
   for (const half of ['lower', 'upper']) {
     for (const f of Inference.FINGERS) {
       const z = zone(model, half, f);
@@ -88,37 +110,44 @@ test('nearest-zone classification of single taps', () => {
   }
 });
 
-test('thumb is recognised (by position) and plays no note; it pins the half', () => {
-  let { model } = calibrated();
-  const th = zone(model, 'lower', 'thumb');
+test('thumb is recognised (by position), plays no note, and pins the half', () => {
+  const model = calibrated();
+  const th = zone(model, 'upper', 'thumb');
   const r1 = Inference.classify(model, [t('th', th.x + 3, th.y)], [], {});
   assert.equal(r1.results[0].kind, 'thumb');
-  // With the thumb resting in the lower half, a finger tap is classified in the lower half.
-  const held = [{ kind: 'thumb', half: 'lower', finger: 'thumb' }];
-  const z = zone(r1.model, 'lower', 'ring');
+  assert.equal(r1.half, 'upper');
+  const held = [{ kind: 'thumb', half: 'upper', finger: 'thumb' }];
+  const z = zone(r1.model, 'upper', 'ring');
   const r2 = Inference.classify(r1.model, [t('f', z.x, z.y)], held, {});
-  assert.equal(r2.half, 'lower');
+  assert.equal(r2.half, 'upper');
   assert.equal(r2.results[0].finger, 'ring');
 });
 
 test('thumb is recognised by contact size (iPad data)', () => {
-  const { model } = calibrated(IPAD_HAND, { w: 2000, h: 750 });
+  const L = Inference.calibrate(IPAD_HAND.map(p => ({ ...p, y: p.y + 120 })), {});
+  const U = Inference.calibrate(IPAD_HAND, {});
+  const model = Inference.createModel({ lower: L.shape, upper: U.shape }, { w: 2000, h: 900 }, {});
   const res = Inference.classify(model, [t('th', 330, 570, { rx: 42, ry: 42 })], [], {});
   assert.equal(res.results[0].kind, 'thumb');
 });
 
+test('without a calibrated thumb, there is no thumb zone', () => {
+  const model = calibrated({ lower: hand(420, 290, { thumb: false }), upper: hand(420, 95, { thumb: false }), opts: { expectThumb: false } });
+  assert.equal(zone(model, 'lower', 'thumb'), undefined);
+  const z = zone(model, 'lower', 'index');
+  assert.equal(Inference.classify(model, [t('x', z.x, z.y)], [], {}).results[0].finger, 'index');
+});
+
 test('touches far from every zone are rejected as unknown', () => {
-  const { model } = calibrated();
-  const z = zone(model, 'lower', 'little');
-  const res = Inference.classify(model, [t('x', z.x + 2.2 * model.spacing, 20)], [{ kind: 'finger', half: 'lower', finger: 'index' }], {});
+  const model = calibrated();
+  const res = Inference.classify(model, [t('x', 20, 200)], [{ kind: 'finger', half: 'lower', finger: 'index' }], {});
   assert.equal(res.results[0].kind, 'unknown');
   assert.equal(res.results[0].confidence, 0);
 });
 
 test('simultaneous touches claiming the same finger are split left-to-right', () => {
-  const { model } = calibrated();
+  const model = calibrated();
   const z = zone(model, 'lower', 'middle');
-  // Both touches are nearest to "middle".
   const res = Inference.classify(model, [t('right', z.x + 12, z.y), t('left', z.x - 12, z.y)], [], {});
   const byId = Object.fromEntries(res.results.map(r => [r.id, r.finger]));
   const order = Inference.FINGERS;
@@ -127,102 +156,128 @@ test('simultaneous touches claiming the same finger are split left-to-right', ()
 });
 
 test('a held finger cannot be claimed again', () => {
-  const { model } = calibrated();
+  const model = calibrated();
   const z = zone(model, 'lower', 'middle');
   const res = Inference.classify(model, [t('x', z.x + 5, z.y)], [{ kind: 'finger', half: 'lower', finger: 'middle' }], {});
   assert.notEqual(res.results[0].finger, 'middle');
 });
 
 test('a whole hand landing shifted snaps the layout (chord)', () => {
-  const { model } = calibrated();
-  const dx = 40, dy = -25;
-  const pts = Inference.FINGERS.map((f, i) => { const z = zone(model, 'lower', f); return t('c' + i, z.x + dx, z.y + dy); });
+  const model = calibrated();
+  const pts = Inference.FINGERS.map((f, i) => { const z = zone(model, 'lower', f); return t('c' + i, z.x + 40, z.y - 15); });
   const res = Inference.classify(model, pts, [], {});
   assert.ok(res.snapped);
-  assert.deepEqual([...res.results.map(r => r.finger)], [...Inference.FINGERS]);
+  assert.deepEqual(arr(res.results.map(r => r.finger)), arr(Inference.FINGERS));
 });
 
 test('drift adaptation: zones follow a hand drifting 3px per tap over 50 taps', () => {
-  let { model } = calibrated();
+  let model = calibrated();
   const start = { ...zone(model, 'lower', 'ring') };
   const base = Object.fromEntries(Inference.FINGERS.map(f => [f, { ...zone(model, 'lower', f) }]));
   let wrong = 0, drift = 0;
   for (let k = 0; k < 50; k++) {
     drift += 3;
     const f = Inference.FINGERS[k % 4];
-    const p = t('d' + k, base[f].x + drift, base[f].y + drift / 3);
-    const res = Inference.classify(model, [p], [], {});
+    const res = Inference.classify(model, [t('d' + k, base[f].x + drift, base[f].y + drift / 6)], [], {});
     model = res.model;
     if (res.results[0].finger !== f) wrong++;
   }
   assert.equal(wrong, 0);
   const end = zone(model, 'lower', 'ring');
-  // The hand moved 150px; the model must have followed most of the way.
-  assert.ok(end.x - start.x > 110, `followed only ${(end.x - start.x).toFixed(1)}px`);
-  // Without adaptation, the final touches would be beyond reach:
-  const res = Inference.classify(model, [t('z', base.ring.x + drift, base.ring.y + drift / 3)], [], { alpha: 0, anchorAlpha: 0 });
-  assert.equal(res.results[0].finger, 'ring');
+  assert.ok(end.x - start.x > 110, `followed only ${(end.x - start.x).toFixed(1)}px of 150`);
 });
 
 test('half switching needs a clearly better fit (hysteresis)', () => {
-  let { model } = calibrated();
-  const zl = zone(model, 'lower', 'little');
+  let model = calibrated();
+  const zl = zone(model, 'lower', 'middle');
   model = Inference.classify(model, [t('a', zl.x, zl.y)], [], {}).model;
   assert.equal(model.currentHalf, 'lower');
-  const zu = zone(model, 'upper', 'index');
-  const mid = { x: (zl.x + zu.x) / 2 + 3, y: zl.y };
-  // Barely closer to the upper half: stay in the lower half.
+  const zu = zone(model, 'upper', 'middle');
+  const mid = { x: zl.x, y: (zl.y + zu.y) / 2 - 3 };
   assert.equal(Inference.classify(model, [t('b', mid.x, mid.y)], [], {}).half, 'lower');
-  // Clearly in the upper half: switch, and report it.
   const r = Inference.classify(model, [t('c', zu.x, zu.y)], [], {});
   assert.equal(r.half, 'upper');
   assert.equal(r.halfChanged, true);
 });
 
-test('left-handed model puts the lower half on the right side', () => {
-  const { model } = calibrated(mirror(PHONE_HAND, PHONE.w));
-  assert.ok(zone(model, 'lower', 'index').x > PHONE.w / 2);
-  assert.ok(zone(model, 'upper', 'index').x < PHONE.w / 2);
-});
-
 test('classify is pure: the input model is not mutated', () => {
-  const { model } = calibrated();
+  const model = calibrated();
   const before = JSON.stringify(model);
   const z = zone(model, 'lower', 'index');
   Inference.classify(model, [t('x', z.x + 10, z.y + 10)], [], {});
   assert.equal(JSON.stringify(model), before);
 });
 
-// ---------------------------------------------------------------- gestures
-const swipe = (dy, ms, dx = 0) => {
+// ---------------------------------------------------------------- octave flick
+const move = (dx, dy, ms, opts = {}) => {
   const tr = Gestures.start({ id: 's', x: 100, y: 200, t: 1000 });
-  return Gestures.update(tr, { id: 's', x: 100 + dx, y: 200 - dy, t: 1000 + ms }, {});
+  return Gestures.update(tr, { id: 's', x: 100 + dx, y: 200 - dy, t: 1000 + ms }, opts);
 };
+const types = r => arr(r.events.map(e => e.type));
 
-test('swipe up past threshold within window -> octave up', () => {
-  const r = swipe(30, 120);
-  assert.deepEqual([...r.events.map(e => e.type)], ['octave']);
+test('flick up past threshold within window -> octave up', () => {
+  const r = move(0, 30, 120);
+  assert.deepEqual(types(r), ['octave']);
   assert.equal(r.events[0].octave, 1);
 });
-test('swipe down -> octave down', () => { assert.equal(swipe(-30, 120).events[0].octave, -1); });
-test('below threshold -> no octave', () => { assert.equal(swipe(20, 120).events.length, 0); });
-test('exactly at threshold counts', () => { assert.equal(swipe(25, 100).events[0].octave, 1); });
-test('too late (after window) -> settle, not octave', () => {
-  assert.deepEqual([...swipe(40, 300).events.map(e => e.type)], ['settle']);
+test('flick down -> octave down', () => { assert.equal(move(0, -30, 120).events[0].octave, -1); });
+test('below threshold -> no octave', () => { assert.equal(move(0, 20, 120).events.length, 0); });
+test('exactly at threshold counts', () => { assert.equal(move(0, 25, 100).events[0].octave, 1); });
+test('too late (after window) -> settle, not octave', () => { assert.deepEqual(types(move(0, 40, 300)), ['settle']); });
+test('mostly horizontal movement is not an octave flick', () => {
+  assert.ok(!types(move(50, 30, 100)).includes('octave'));
 });
-test('mostly horizontal movement is not a swipe', () => { assert.equal(swipe(30, 100, 50).events.length, 0); });
 
-test('after a swipe, the tracker waits for the window to end before gamakam starts', () => {
+// ---------------------------------------------------------------- jaru slide
+const J = { jaruStepPx: 40 };
+test('jaru: slide right = one swara up (Ri -> Ga), left = one swara down (Ni -> Da)', () => {
+  assert.deepEqual(arr(move(38, 0, 100, J).events.map(e => [e.type, e.steps])), [['jaru', 1]]);
+  assert.deepEqual(arr(move(-38, 0, 400, J).events.filter(e => e.type === 'jaru').map(e => e.steps)), [-1]);
+});
+test('jaru: small sideways wobble does nothing', () => {
+  assert.equal(move(20, 0, 100, J).events.length, 0);
+});
+test('jaru: left hand mirrors (toward the little finger = up = left)', () => {
+  assert.equal(move(-38, 0, 100, { ...J, handedness: 'left' }).events[0].steps, 1);
+});
+test('jaru: sliding further steps again; sliding back returns', () => {
+  let tr = Gestures.start({ id: 'j', x: 0, y: 0, t: 0 });
+  const steps = [];
+  for (const x of [20, 40, 60, 80, 90, 60, 30, 10]) {
+    const r = Gestures.update(tr, { id: 'j', x, y: 0, t: 400 + x }, J);
+    tr = r.tracker;
+    for (const e of r.events) if (e.type === 'jaru') steps.push(e.steps);
+  }
+  assert.deepEqual(steps, [1, 2, 1, 0]);
+});
+test('jaru: hysteresis prevents flapping at a step boundary', () => {
+  let tr = Gestures.start({ id: 'j', x: 0, y: 0, t: 0 });
+  let n = 0;
+  for (const x of [35, 33, 35, 32, 35, 34]) { const r = Gestures.update(tr, { id: 'j', x, y: 0, t: 400 }, J); tr = r.tracker; n += r.events.filter(e => e.type === 'jaru').length; }
+  assert.equal(n, 1);
+  assert.equal(tr.jaruSteps, 1);
+});
+test('jaru: capped at jaruMaxSteps', () => {
+  assert.equal(move(500, 0, 400, { ...J, jaruMaxSteps: 3 }).events.find(e => e.type === 'jaru').steps, 3);
+});
+test('jaru: a vertical flick is not a jaru, and a slide blocks the octave flick', () => {
+  assert.ok(!types(move(10, 40, 100, J)).includes('jaru'));
+  let tr = Gestures.start({ id: 'j', x: 0, y: 200, t: 0 });
+  tr = Gestures.update(tr, { id: 'j', x: 45, y: 200, t: 50 }, J).tracker;
+  assert.ok(!types(Gestures.update(tr, { id: 'j', x: 45, y: 150, t: 120 }, J)).includes('octave'));
+});
+
+// ---------------------------------------------------------------- pitch bend
+test('after a flick, the tracker waits for the window to end before bending', () => {
   let tr = Gestures.start({ id: 's', x: 0, y: 200, t: 0 });
   let r = Gestures.update(tr, { id: 's', x: 0, y: 170, t: 80 }, { gamakam: true });
   assert.equal(r.tracker.state, 'shifted');
   r = Gestures.update(r.tracker, { id: 's', x: 0, y: 150, t: 150 }, { gamakam: true });
   assert.equal(r.events.length, 0);
   r = Gestures.update(r.tracker, { id: 's', x: 0, y: 150, t: 300 }, { gamakam: true });
-  assert.deepEqual([...r.events.map(e => e.type)], ['settle']);
+  assert.deepEqual(types(r), ['settle']);
 });
-
-test('gamakam: slow upward slide bends up, clamped to the range', () => {
+test('pitch bend: slow upward slide bends up, clamped to the range', () => {
   const o = { gamakam: true, gamakamPxPerSemitone: 28, gamakamRange: 2 };
   let tr = Gestures.start({ id: 'g', x: 0, y: 300, t: 0 });
   tr = Gestures.update(tr, { id: 'g', x: 0, y: 300, t: 300 }, o).tracker; // settle
@@ -234,8 +289,7 @@ test('gamakam: slow upward slide bends up, clamped to the range', () => {
   }
   assert.ok(last > 1.5 && last <= 2.0001, `bend ${last}`);
 });
-
-test('gamakam off: no bend events', () => {
+test('pitch bend off: no bend events', () => {
   let tr = Gestures.start({ id: 'g', x: 0, y: 300, t: 0 });
   tr = Gestures.update(tr, { id: 'g', x: 0, y: 300, t: 300 }, {}).tracker;
   assert.equal(Gestures.update(tr, { id: 'g', x: 0, y: 250, t: 400 }, {}).events.length, 0);

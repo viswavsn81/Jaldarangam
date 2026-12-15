@@ -33,8 +33,35 @@ test('every swara entry carries a gamakaProfile hook (null in v0)', () => {
     for (const e of Object.values(r.swaras)) if (e) assert.ok('gamakaProfile' in e);
 });
 
-test('playableMidis covers three octaves without duplicates', () => {
+test('playableMidis covers three octaves (plus jaru margin) without duplicates', () => {
   const m = Music.playableMidis('mayamalavagowla', 61, [-1, 0, 1]);
-  assert.equal(m[0], 49); assert.equal(m[m.length - 1], 85);
+  for (const x of [49, 61, 73, 85]) assert.ok(m.includes(x), x);
+  assert.ok(m[0] >= 46 && m[m.length - 1] <= 88);
   assert.equal(new Set(m).size, m.length);
+});
+
+test('stepSwara: jaru steps along the raga', () => {
+  const s = (semi, steps, raga = 'mayamalavagowla') => Music.stepSwara(raga, semi, steps);
+  assert.equal(s(1, 1).swara, 'Ga');   // Ri -> Ga (arohanam jaru)
+  assert.equal(s(1, 1).semi, 4);
+  assert.equal(s(11, -1).swara, 'Da'); // Ni -> Da (avarohanam jaru)
+  assert.equal(s(11, -1).semi, 8);
+  assert.equal(s(11, 1).semi, 12);     // Ni -> upper Sa
+  assert.equal(s(0, -1).semi, -1);     // Sa -> lower Ni
+  assert.equal(s(12, 1).semi, 13);     // upper Sa -> upper Ri
+  assert.equal(s(4, 1, 'mohanam').swara, 'Pa'); // Mohanam skips Ma
+  assert.equal(s(7, 0).semi, 7);
+});
+
+test('nearestOctave picks the octave closest to the ringing note (hardware jaru rule)', () => {
+  assert.equal(Music.nearestOctave(61 + 11, 61), 61 - 1);   // Sa -> Ni lands just below Sa
+  assert.equal(Music.nearestOctave(61 + 2, 73), 73 + 2);    // upper Sa -> Ri lands on upper Ri
+  assert.equal(Music.nearestOctave(61 + 4, 61), 61 + 4);
+});
+
+test('labelOf names pitches with octave marks', () => {
+  assert.equal(Music.labelOf('mayamalavagowla', 4), 'Ga');
+  assert.equal(Music.labelOf('mayamalavagowla', 12), "Sa'");
+  assert.equal(Music.labelOf('mayamalavagowla', 16), 'Ga↑');
+  assert.equal(Music.labelOf('mayamalavagowla', -1), 'Ni↓');
 });

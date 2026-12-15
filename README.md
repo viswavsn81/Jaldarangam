@@ -3,76 +3,96 @@
 **Jaladarangam is an eyes-free raga instrument where your fingers are the swaras,
 built to study whether playing music, even without skill, calms the mind.**
 
-Lay a phone or tablet flat on a table in landscape and rest one hand on it. Each finger is a
-swara, wherever it lands. The instrument learns the shape of your hand and follows it as it
-drifts, so you never look for a note.
+Lay a phone or tablet flat on a table in landscape, sit at the long bottom edge, and rest one
+hand on it. Each finger is a swara, wherever it lands. The instrument learns the shape of your
+hand and follows it as it drifts, so you never look for a note.
 
-Open it: **https://viswavsn81.github.io/Jaldarangam/** (once GitHub Pages is enabled; see below).
+Open it: **https://viswavsn81.github.io/Jaldarangam/**
+
+## The layout
+
+The screen is split **top / bottom**:
+
+| | index | middle | ring | little | thumb |
+|---|---|---|---|---|---|
+| **bottom half** (near you) | Sa | Ri | Ga | Ma | jaru key |
+| **top half** (far) | Pa | Da | Ni | Sa' | jaru key |
+
+Your hand plays one half at a time. Lift it and rest it on the other half to change. A faint
+gliding cue tells you the half changed.
 
 ## How to play (eyes-free)
 
 1. **Tap to begin.** If you hear nothing on an iPhone or iPad, flip the ring/silent switch to
    ring and turn up the volume.
-2. **Hand print (first time only).** Rest all five fingers on the screen, relaxed and slightly
-   curved, and hold still for about a second.
-   - Each finger you put down plays a soft rising tone.
-   - A gentle **Sa-Pa-Sa chord** means you're calibrated.
-   - A **soft falling tone** means try again: lift your hand and rest it again. Common
-     reasons are fewer than five fingers, the palm touching, or fingers spread wider than
-     half the screen.
-3. **Play.** Your hand works in one half of the screen at a time:
+2. **Hand print, two steps (first time only).** Rest your four fingers *and* thumb, relaxed and
+   slightly curved, and hold still for about a second.
+   - **Step 1:** on the **bottom** half. Each finger you put down plays a soft rising tone. A
+     soft two-note chime means the bottom half is learned. Lift your hand.
+   - **Step 2:** on the **top** half. The tones are an octave higher, and a fuller chord means
+     you're done.
+   - A **soft falling tone** means try again: lift your hand and rest it again. The message on
+     screen says why (too few fingers, palm touching, wrong half, fingers bunched).
+   - With *Thumb = jaru key* off, only the four fingers are needed.
+3. **Play.** Tap with any finger. Mandolin notes ring on after you lift; flute notes sound
+   while your finger stays down.
+4. **Octave.** Right after a finger lands, flick it **up** (away from you) for one octave up,
+   or **down** (toward you) for one octave down.
+5. **Jaru (glide).** Two ways, both without a new pluck:
+   - **Slide:** hold a note and slide that finger sideways. **Right = up one swara, left =
+     down one swara**. Ri finger + slide right → Ga (arohanam); Ni finger + slide left → Da
+     (avarohanam). Slide further for another step; slide back to return. (Left hand: mirrored,
+     toward the little finger = up.)
+   - **Thumb (like the hardware's gamakam key):** while a note rings, put your **thumb** down
+     and press another finger. The ringing note glides (200 ms) to that finger's swara, in
+     whichever octave is nearest. Keep the thumb **off** the glass for normal plucks. This
+     can be turned off in settings.
+6. **Pitch bend** (optional, off by default). Hold a finger, then slowly slide it up or down
+   to bend the note by up to 2 semitones.
 
-   | | index | middle | ring | little |
-   |---|---|---|---|---|
-   | **left half** (right hand) | Sa | Ri | Ga | Ma |
-   | **right half** (right hand) | Pa | Da | Ni | Sa' |
+A very soft low tick means a touch wasn't recognised as a finger. Nothing bad happened; just
+keep playing.
 
-   - The **thumb** is your anchor: rest it anywhere and it plays nothing. While it rests,
-     your hand stays in that half.
-   - To move between halves, lift your hand and put it down on the other side. A faint
-     gliding cue tells you the half changed.
-   - A very soft low tick means a touch wasn't recognised as a finger. Nothing bad
-     happened; just keep playing.
-4. **Octaves.** Right after a finger lands, flick it **up** (away from you) for one octave
-   up, or **down** for one octave down.
-5. **Gamakam** (turn on in settings). Hold a finger down, then slowly slide it up or down to
-   bend the note up to 2 semitones either way.
-
-Left-handed? Just calibrate with your left hand. It's detected from the side your thumb is
-on, and everything mirrors (lower half on the right).
+## Instruments
+- **Mandolin:** built-in plucked-string synth (two detuned strings, like a mandolin course).
+  It rings and decays naturally.
+- **Flute (alto):** the recorded alto-flute samples from the Jaladarangam hardware prototype
+  (University of Iowa MIS, free to use; see `samples/flute/PROVENANCE.md`).
+  - The note sustains while your finger is down and fades in 50 ms when you lift, as on the
+    hardware.
+  - Only the ~20 notes the current raga and tonic need are downloaded. The gear menu shows
+    progress.
 
 ## Settings (gear, top right)
-- **Sound:** raga (Mayamalavagowla, Shankarabharanam, Kharaharapriya, Kalyani, Mohanam),
-  tonic (default C#), volume, Sa-Pa drone and its volume.
-- **Playing:** hand, octave swipe mode, gamakam, Mohanam gaps.
-  - Octave swipe mode: *Play, then shift* sounds at once and re-tunes on a swipe. *Wait
-    for swipe* waits up to 250 ms for the gesture; compare by feel.
-  - Mohanam gaps: the Ma/Ni fingers play the next swara, or stay silent.
-- **Feedback:** vibration (Android only), half-change cue, unrecognised-touch tick, cue
-  volume.
+- **Sound:** instrument, raga (Mayamalavagowla, Shankarabharanam, Kharaharapriya, Kalyani,
+  Mohanam), tonic (default C#), volume, Sa-Pa drone and its volume.
+- **Playing:**
+  - Thumb = jaru key (on/off) and jaru glide time.
+  - Octave flick mode: *Play, then shift* sounds at once and re-tunes on a flick. *Wait for
+    flick* waits up to 250 ms for the gesture.
+  - Pitch bend, hand, and Mohanam gaps (the Ma/Ni fingers play the next swara, or stay
+    silent).
+- **Feedback:** vibration (Android only), half-change cue, unrecognised-touch tick, cue volume.
 - **Display:**
-  - *Eyes-free* (default): dark, a faint divider.
-  - *Visual*: soft ripples labelled with the swara, e.g. `Ga↑`.
+  - *Eyes-free* (default): dark, a faint line between the halves.
+  - *Visual*: soft ripples labelled with the swara; ⌒ marks a jaru.
   - *Show finger zones*: where the instrument thinks your fingers are.
-  - *Dim*: nothing but a faint gear.
-  - *Debug overlay*: live touches, inferred finger and distance, zones, swipe state,
-    latency.
+  - *Dim*: only a faint gear.
+  - *Debug overlay*: touches, inferred finger, zones, gestures, latency.
 - **Hand & screen:** Recalibrate, Fullscreen (Android/desktop; on iPhone use
   Share → Add to Home Screen), Play arohanam (sound check).
 - **Play data:** Export session (JSON), Clear data, keep the log between visits.
 
 ## Play data
 Every touch is logged **only on this device**: time, position, contact size, inferred
-finger, confidence, half, swara, octave, gesture, bend, raga, mode and a random session id.
-Nothing personal is recorded, and nothing is sent anywhere. The log lives in memory unless
-you turn on *Keep play log between visits*. Use *Export session* to save it as a JSON file
-for research.
+finger, confidence, half, swara, octave, gesture (tap / flick / slide-jaru / thumb-jaru),
+bend, raga, instrument, mode and a random session id. Nothing personal is recorded, and
+nothing is sent anywhere. Use *Export session* to save it as a JSON file for research.
 
 ## Running it
 
 ### GitHub Pages (recommended; needed for wake lock and installing)
 Settings → Pages → *Deploy from a branch* → pick the branch, folder `/ (root)` → Save.
-Open `https://viswavsn81.github.io/Jaldarangam/`.
 
 ### Over your home Wi-Fi
 ```sh
@@ -80,49 +100,51 @@ git clone https://github.com/viswavsn81/Jaldarangam.git && cd Jaldarangam
 python3 -m http.server 8000
 ```
 Open `http://<your computer's LAN IP>:8000/` on the phone (macOS: `ipconfig getifaddr en0`;
-Linux: `hostname -I`; Windows: `ipconfig`). Sound and touch work over plain `http`, but the
-screen wake lock needs HTTPS.
+Linux: `hostname -I`; Windows: `ipconfig`).
 
 ### Desktop simulation
-Open the page in a desktop browser. No calibration is needed (a default hand is used).
-- Click = a touch; dragging up/down after clicking = swipe / gamakam.
-- Keys `A S D F` = index..little in the lower half (Sa Ri Ga Ma); `J K L ;` = upper half
-  (Pa Da Ni Sa').
-- Hold **Shift** for one octave up, **Ctrl** for one octave down.
+No calibration is needed (a default hand is used).
+- Click = a touch. After clicking, drag up/down = octave flick; drag sideways = slide jaru.
+- `A S D F` = Sa Ri Ga Ma (bottom half), `J K L ;` = Pa Da Ni Sa' (top half).
+- Hold **Space** = thumb down (jaru key). **Shift** = octave up, **Ctrl** = octave down.
 
 ### Tests
 ```sh
 node --test tests/*.test.mjs
 ```
-These cover calibration (left and right hands, thumb by size and by position, failure
-cases), nearest-zone classification, drift adaptation over 50 taps, simultaneous-touch
-conflicts, out-of-range rejection, half switching, swipe thresholds and gamakam. The logic
-lives inside `index.html` between `/*@module …*/` markers. The tests pull it out, so the app
-stays a single file with no build step.
+These cover two-step calibration (left/right hands, thumb by size and by position, 4-finger
+mode, wrong half and other failures), classification in both halves, drift adaptation over
+50 taps, simultaneous-touch conflicts, rejection, half switching, octave flicks, jaru slide
+steps and hysteresis, pitch bend, and the raga stepping used by jaru. The logic lives inside
+`index.html` between `/*@module …*/` markers, and the tests pull it out.
 
-### Real mandolin samples (optional)
-Put WAV files in `samples/mandolin/` and list them with their pitch in
-`samples/mandolin/manifest.json`:
-```json
-{ "files": [ { "file": "Cs4.wav", "midi": 61 }, { "file": "Cs5.wav", "midi": 73 } ] }
-```
-Each note is pitch-shifted from the nearest sample. With no samples, a built-in synthesized
-pluck is used.
+### Samples
+- `samples/flute/`: the hardware prototype's alto-flute files, copied unchanged.
+  `tools/prepare_flute.py <path to jaladarangam_hw_proto>` regenerates
+  `samples/flute/manifest.json`, which holds each note's pitch, onset and a loudness match.
+  The source levels vary by more than 10×, so this is applied at playback.
+- `samples/mandolin/manifest.json`: empty, so the synth is used. List real recordings there
+  (`{ "file": "Cs4.wav", "midi": 61 }`) to replace it; each note is pitch-shifted from the
+  nearest sample.
 
 ## Known limitations
 - **Finger inference is position-based.** Browsers don't say which finger touched. The
-  instrument guesses from where the touch lands relative to your learned hand shape.
-  Fingers far out of their usual place can be misread; the drift correction is there to
-  absorb slow movement.
+  instrument guesses from where the touch lands relative to your learned hand. Drift
+  correction absorbs slow movement.
+- **The thumb as jaru key means "thumb on the glass" = jaru.** If your thumb rests while a
+  note rings, the next finger glides instead of plucking. Lift the thumb for plucks, or turn
+  the option off.
+- **Tight space on phones.** In landscape each half is short (about 190 px on a phone), and
+  the thumb has to fit below the fingers in the bottom half. A tablet is more comfortable.
+- **Flute range is G3–G6** (the recorded range). Notes below G3 (the lower octave with Sa =
+  C#) are pitch-shifted from G3 and sound thinner.
+- **Flute notes last about 3–4 s** even when held; the recordings aren't looped, as on the
+  hardware.
 - **One hand.** A two-hand tablet mode is a v1 idea.
-- **Space is tight on phones.** A relaxed hand must fit in half the screen. On a phone, keep
-  the fingers curled and close; a tablet is more comfortable.
-- **No vibration on iPhone/iPad.** Safari doesn't support the Vibration API, so feedback
-  there is audio only.
+- **No vibration on iPhone/iPad** (Safari has no Vibration API); feedback there is audio only.
 - **iPhone silent switch** can mute web audio. Newer iOS versions may allow playback anyway
   (to verify).
-- **Fullscreen** isn't available on iPhone in the browser. Use Add to Home Screen.
-- **Latency readout:** Safari's touch timestamps can't be compared with the page clock, so
-  the overlay shows only the audio output latency there.
+- **Latency readout:** Safari's touch timestamps can't be compared with the page clock, so the
+  overlay shows only the audio output latency there.
 
 See [DESIGN.md](DESIGN.md) for the algorithm, parameters, prior art and roadmap.
