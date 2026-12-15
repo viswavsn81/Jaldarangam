@@ -1,50 +1,259 @@
 # Jaladarangam: design notes
 
-*Living document. Sections marked (step N) will be filled in as that step lands.*
-
 ## Identity
-An eyes-free raga instrument where your fingers are the swaras, built to study whether
-playing music, even without skill, calms the mind. Notes belong to **fingers**, not to
-places on the screen.
+**An eyes-free raga instrument where your fingers are the swaras, built to study whether
+playing music, even without skill, calms the mind.**
 
-## Build plan
-1. Audio engine + touch-to-sound + latency check **(done, awaiting phone test)**
-2. Calibration ("hand print") + finger inference with audio cues
-3. Gestures: swipe octave (two modes), gamakam bend
-4. Eyes-free feedback: edge tick, half-change cue, haptics, wake lock, dim mode
-5. Settings UI, PWA manifest, play-data logging, full docs
+Notes belong to **fingers**, not to places on the screen. The layout follows the hand; the
+hand never searches the layout.
+
+## Build history
+1. Audio engine + touch-to-sound + latency check. Tested on iPad: base 2.7 ms + output
+   11.1 ms; felt instantaneous.
+2. Calibration ("hand print") + finger inference with audio cues.
+3. Gestures: swipe octave (two modes), gamakam bend.
+4. Eyes-free feedback: edge tick, half-change cue, haptics, wake lock, dim mode.
+5. Settings UI, PWA manifest, play-data logging, docs.
 
 ## Code structure
-`index.html` holds every section in order: CONFIG → MUSIC → (INFERENCE) → (GESTURES) →
-AUDIO → (FEEDBACK) → INPUT → UI → (LOGGING) → APP. Pure sections are fenced by
-`/*@module name*/ … /*@end name*/` and loaded into Node by `tests/load-module.mjs`.
+`index.html` holds every section in order: CONFIG → MUSIC → INFERENCE → GESTURES → AUDIO →
+FEEDBACK → LOGGING → INPUT → UI → APP. The pure sections (music, inference, gestures) are
+fenced by `/*@module name*/ … /*@end name*/`. `tests/load-module.mjs` extracts them and
+evaluates them in Node, so the app stays one file with no build step and the logic is still
+unit-tested. To split into a repo later, each fenced block becomes an ES module as is.
+
+---
+
+## Finger-inference algorithm
+
+There is no hardware finger ID on phones, so the finger is inferred from **where a touch
+lands relative to the hand**, not relative to the screen.
+
+### Model
+For each half (`lower` = Sa Ri Ga Ma, `upper` = Pa Da Ni Sa') the model stores the expected
+screen position ("zone") of `index`, `middle`, `ring`, `little` and `thumb`, plus:
+`spacing` (mean distance between adjacent fingers at calibration), `maxDist = 1.5 × spacing`,
+`fingerRadius` (median contact radius, if the device reports it), `handedness` and
+`currentHalf`.
+
+### 1. Calibration ("hand print")
+The player rests all five fingers, relaxed, and holds still for 1 s (moving more than 30 px
+restarts the hold).
+- **Thumb:** if every touch reports a contact size and the largest is ≥ 1.4× the median of
+  the others, that touch is the thumb (`thumbBy: 'size'`). Otherwise the thumb is the
+  lowest touch on screen (`thumbBy: 'position'`). An iPad reported thumb r=42 and fingers
+  r=21, so size works there.
+- **Handedness** is detected from the side the thumb is on and overrides the setting
+  (`autoHandedness`). This is simpler eyes-free than asking.
+- **Fingers:** the other four are sorted along the hand. For a right hand, index is
+  leftmost; for a left hand, index is rightmost.
+- **Stored:** each finger's (and the thumb's) **offset from the centroid of the four
+  fingers**, so the same shape can be placed anywhere.
+- **Fails** (soft low tone + on-screen message, lift to retry) if: fewer than five touches
+  are held still for 1.8 s, more than five touches, all lifted before the hold completes,
+  mean spacing < 22 px (bunched), or index-to-little span > 0.95 × half the screen width
+  (the hand would not fit in one half).
+- **Eyes-free:** each touch plays a soft rising tone (Sa Ri Ga Pa Da). Success plays a
+  gentle Sa-Pa-Sa' chord and, on Android, vibrates [20,70,20,70,40]. Fingers still resting
+  after success are ignored until lifted.
+- The shape is saved in `localStorage`, so calibration happens once and again on
+  **Recalibrate**.
+
+### 2. Hand anchor per half
+Each half's zones start as the calibration shape **centered in that half** at the height the
+hand was calibrated. The half where calibration happened keeps the measured position.
+Zones are clamped so the four fingers stay inside their half (the thumb may overhang).
+
+### 3. Classifying touches
+For each `touchstart` batch:
+1. **Choose the half.**
+   - If any finger or the thumb is already held, the hand is in that half (**locked**). One
+     hand can't be in two places, and a resting thumb pins it.
+   - Else, for ≥ 3 fresh touches (a hand landing), fit the whole shape to each half with
+     one translation (`fitChord`) and pick the better half.
+   - Else, pick the half whose zones are nearest.
+   - **Hysteresis:** switching away from the current half needs a 25% better fit.
+2. **Thumb:** a touch with clearly thumb-sized contact near the thumb zone, or nearer the
+   thumb zone than any finger zone. It plays nothing.
+3. **Fingers:** an order-preserving assignment (dynamic programming) of touches to the
+   fingers not already held. Touches sorted along the hand map to fingers in index→little
+   order, minimizing total distance. A touch farther than `maxDist` from every zone stays
+   **unknown**: soft edge tick, logged.
+4. **Chord snap:** when ≥ 3 fresh touches arrive in one event, the half's zones are first
+   translated by the best-fit shift (≤ 2.5 × spacing). In practice, fingers usually land a
+   few ms apart in separate events. Then the first finger is classified alone and the rest
+   are locked to that half, so the snap is an extra, not something the algorithm relies on.
+
+### 4. Drift correction
+After each classified touch, that zone moves `alpha = 0.2` of the way to the touch, and every
+other zone of that half (including the thumb) moves `anchorAlpha = 0.1` of the same vector.
+So the layout follows a drifting hand. In tests the model followed a hand drifting 3 px per
+tap for 50 taps with no misclassification. With `anchorAlpha = 0.05` that test failed (the
+model lagged ~34 px, more than half a finger spacing), which is why 0.1 was chosen.
+
+### 5. Simultaneous touches
+Rule: touches that claim the same finger are resolved by left-to-right order. This falls out
+of the order-preserving assignment: of two touches both nearest "middle", the left one gets
+the lower finger.
+
+### 6. Identity tracking
+Each touch keeps its classification for its whole life, keyed by `Touch.identifier` (or
+`pointerId` for mouse/pen). A held finger cannot be claimed by a new touch. Voices are keyed
+by finger, so re-striking a finger replaces only that finger's note.
+
+### Parameters (all in `CONFIG.inference` / `CONFIG.gestures`)
+| Parameter | Default | Meaning |
+|---|---|---|
+| `calibrationHoldMs` | 1000 | Hold time for the hand print |
+| `calibrationStillPx` | 30 | Movement that restarts the hold |
+| `calibrationStallMs` | 1800 | Fewer than 5 held this long → retry cue |
+| `thumbRadiusRatio` | 1.4 | Thumb-by-size threshold |
+| `maxSpanOfHalf` | 0.95 | Max index-to-little span, × half width |
+| `maxDistFactor` | 1.5 | Reject beyond this × spacing |
+| `alpha` / `anchorAlpha` | 0.2 / 0.1 | Drift EMA for struck finger / rest of hand |
+| `halfSwitchMargin` | 0.25 | Hysteresis for changing halves |
+| `chordMinTouches` | 3 | Fresh touches in one event that trigger a snap |
+| `swipeThresholdPx` / `swipeWindowMs` | 25 / 250 | Octave swipe |
+| `swipeVerticality` | 1.2 | \|dy\| ≥ 1.2 × \|dx\| |
+| `crossfadeMs` | 30 | Octave crossfade |
+| `gamakamRange` / `gamakamPxPerSemitone` | 2 / 28 | Bend range and sensitivity |
+| `oneEuro` | minCutoff 1.5, beta 0.02 | Bend smoothing |
+
+## Gestures
+- **Octave swipe:** a vertical move of ≥ 25 px within 250 ms of touch-down (and mostly
+  vertical). Up (away from the player) = one octave up; down = one octave down.
+  - `immediate-then-shift` (default): plays at once. On a swipe, the note crossfades
+    (30 ms) to the new octave, **entering the new note at the same point of its decay**, so
+    it sounds like the same string re-tuned, not a second pluck.
+  - `wait-for-gesture`: silent until a swipe, the end of the 250 ms window, or lift. This
+    trades latency for a single clean note; compare by feel.
+- **Gamakam** (off by default): once the octave window has passed, vertical movement of the
+  held finger bends the pitch, ±2 semitones at 28 px/semitone, smoothed with a one-euro
+  filter and applied via `playbackRate`. The bend stays where it is on lift (the note
+  decays).
+
+## Audio
+Web Audio. The context is created at load. Every playable pitch of the current raga is
+**pre-rendered** as a Karplus-Strong pluck (two strings ±1.5 cents, like a mandolin's
+paired course; soft low-passed excitation; pluck-position comb; T60 ≈ 3.2 s at Sa). This
+takes ~60–90 ms for 22 notes, at load and on raga/tonic change. The trigger path is
+`touchstart → classify (pure, < 0.1 ms) → createBufferSource().start(0)`, with no timers or
+awaits. Other details:
+- Real samples are optional through `samples/mandolin/manifest.json`.
+- A DynamicsCompressor acts as limiter.
+- A −100 dBFS keep-alive loop stops devices from idling the output.
+- Cue tones (calibration, edge tick, half change) are short oscillators. They sit at or
+  above ~140–280 Hz because phone speakers barely reproduce low notes.
+- The optional drone is detuned saws (low Sa, Pa, Sa) through a low-pass filter.
 
 ## Assumptions and simple choices made
 | Topic | Choice | Why |
 |---|---|---|
 | Default Sa | C#4 (MIDI 61). Octave −1/0/+1 spans C#3 to C#6 | Mid mandolin range |
-| Touch API | Touch Events for touch, Pointer Events for mouse/pen | Simultaneous touches arrive together in `changedTouches`, which rule 5 (conflict resolution) needs |
-| Pluck synth | Karplus-Strong **pre-rendered** per playable pitch at load (~60–90 ms for 22 notes), two strings ±1.5 cents (mandolin course), soft low-passed excitation, T60 ≈ 3.2 s·√(277 Hz/f) | No DSP in the trigger path. Pre-rendered buffers keep `start()` cheap. Tuning error measured < 2 cents |
-| Pitch bend (later) | `playbackRate` on the buffer source | Supported everywhere, including older Safari |
-| Samples | Found through `samples/mandolin/manifest.json`; nearest root + `playbackRate` | A static host can't list folders. An empty manifest ships, so there's no 404 console error |
-| Missing slots (Mohanam) | Default `repeat`: the slot plays the next raga note up (Ma slot → Pa, Ni slot → Sa'). `disable` also available | "No wrong notes", and every finger always sounds |
-| Left-handed mode | Mirrors both the finger order and the halves, so pitch always rises index → little | Keeps one mental model for both hands |
-| iOS silent switch | Sets `navigator.audioSession.type = 'playback'` where present (iOS 17+, **to verify**), and the UI mentions the switch | May let audio bypass the switch on newer iOS |
-| Output wake | Near-silent (−100 dBFS) looping buffer keeps the audio output from idling | Avoids a late first note after a pause on some devices (**to verify** whether needed) |
-| Voices | Re-strike of the same finger fades its old voice over 12 ms. Cap of 24 voices, oldest is stolen | Spec: re-striking replaces only that finger's voice |
-| Step-1 mapping | Left half = Sa, right half = Pa (one note per half, no grid) | Gives a fixed pitch for judging latency. Replaced in step 2 |
+| Touch API | Touch Events for touch, Pointer Events for mouse/pen | Simultaneous touches can arrive in one `changedTouches` batch |
+| Missing slots (Mohanam) | `repeat`: the slot plays the next raga note up (Ma → Pa, Ni → Sa'). `disable` available | "No wrong notes", and every finger always sounds |
+| Left-handed mode | Mirrors both the finger order and the halves, so pitch always rises index → little | One mental model for both hands |
+| Voice per finger | Voice key = finger (not finger+half) | A finger is one string. Re-striking it, in either half, replaces its note |
+| Half lock | While any finger/thumb rests, the half can't change | One hand. Avoids flicker near the divider |
+| Handedness | Auto-detected at calibration (thumb side) | Eyes-free, and nothing to set |
+| Swipe direction | "Up" = toward the top edge of the landscape screen (away from the player) | Natural with the device flat on a table |
+| Bend after lift | Kept | A plucked note decays where it was left |
+| iOS silent switch | `navigator.audioSession.type = 'playback'` where present (**to verify** on device), plus a UI note | May let audio bypass the switch on newer iOS |
+| Handler latency on iOS | Hidden when > 100 ms | iPad showed a constant ~205 ms while play felt instant. Safari's touch `timeStamp` apparently uses another clock (**to verify**) |
+| Desktop | No calibration; a built-in default hand | You can't put five fingers on a mouse |
+| Logging persistence | Off by default; in-memory per session; export as JSON | Privacy first; opt-in to keep |
 
-## Latency notes (step 1)
-The overlay reports:
-- **handler**: `performance.now() − event.timeStamp` when `start(0)` is called (input
-  dispatch + our code),
-- **base lat / output lat**: `AudioContext.baseLatency` / `outputLatency` (Safari may
-  report n/a for `outputLatency`),
-- **est. total**: their sum. Touch digitizer scan time isn't visible to the page.
+---
 
-## Finger-inference algorithm (step 2)
-## Gestures (step 3)
-## Raga-aware gamaka: `gamakaProfile` data shape and roadmap (step 5)
-Every swara entry already carries `gamakaProfile: null`.
-## Prior art and differentiation (step 5)
-## Ideas for v1 (step 5)
+## Prior art and differentiation
+
+> Summaries are from memory and not re-checked against the sources. Items marked
+> **(to verify)** should be confirmed before any of this is quoted in a paper.
+
+- **GeoShred** (Moforia / Wizdom Music, physically-modelled instruments for iOS):
+  - A **fixed isomorphic grid** where position determines pitch, with expressive
+    per-finger slides, vibrato and "pitch rounding" that pulls a sliding finger toward
+    scale notes. **(to verify: exact feature names)**
+  - Supports many tunings and scales, including raga-based ones, and offers Indian
+    instrument models (e.g. a Carnatic "Naada" set). **(to verify)**
+  - The player looks at and learns a spatial surface.
+- **Carnatic Keys** (mobile app): a **piano-style swara keyboard** with a raga mode that
+  restricts keys to the raga's swaras, and a pitch-wheel style control for gamaka.
+  **(to verify: current feature set)** Notes are still found by location on a fixed layout.
+- **Adaptive / shape-changing keyboards (HCI/NIME):**
+  - Ogata & Goto's shape-distortion keyboard (ICMC 2017) changes the key geometry to suit
+    the player. **(to verify: mechanism and evaluation)**
+  - Adaptive soft keyboards for text entry, which move key targets toward where a user
+    actually touches, are the closest analogue to this instrument's drift correction.
+    **(to verify: specific citations)**
+- **Finger identification on capacitive screens:**
+  - Le, Mayer & Henze (IUI 2019) investigated identifying *which finger* touched using the
+    raw capacitive image and a deep network. **(to verify: accuracy figures and which
+    fingers were separable)**
+  - Commodity browsers expose no capacitive images, only a point and sometimes an
+    approximate contact ellipse, so this instrument infers fingers from the hand's
+    geometry over time instead.
+
+### How Jaladarangam differs
+1. **Finger-bound, hand-following layout.** There is no fixed surface. The note is a
+   property of the finger, and the zones are an estimate of where the hand is, updated with
+   every touch. The player never searches.
+2. **Eyes-free first.** It's playable with the screen dark and eyes closed: calibration,
+   rejection and half changes are all signalled by sound (and vibration on Android).
+   Visuals are optional.
+3. **Calm, not performance.** No scoring, timing targets, backing tracks or virtuosic
+   features. A soft pluck, an optional drone, nothing that judges.
+4. **Raga-native, with a raga-aware gamaka roadmap.** Fingers map to the raga's swaras, so
+   there are no wrong notes. Gamaka is to be *idiomatic to the swara in the raga*, not a
+   generic pitch wheel.
+5. **Open research logging.** Every touch, its inferred finger, confidence and gesture is
+   logged locally and exportable, to study both inference accuracy and the calming
+   hypothesis.
+
+---
+
+## Raga-aware gamaka: data shape and roadmap
+Every swara entry in `Music.RAGAS` carries `gamakaProfile` (null in v0). Intended shape:
+
+```js
+gamakaProfile: {
+  // What a simple gesture (e.g. a short wiggle, or press-and-hold) produces on this swara
+  // in this raga. Pitch curves are in semitones relative to the swara, over normalized time.
+  default: 'kampita',                       // which gamaka the generic gesture triggers
+  gamakas: {
+    kampita: {                              // oscillation
+      curve: [[0, 0], [0.25, 1], [0.5, 0], [0.75, 1], [1, 0]],
+      periodMs: 180, depthSemitones: 1.0,   // depth may be swara-specific
+      anchor: 'from-above',                 // oscillate between swara and the note above
+    },
+    jaru: { from: -2, durationMs: 150 },    // slide in (from the given offset)
+    nokku: { stress: +1, durationMs: 60 },  // brief touch of the upper note
+  },
+  rest: 'plain' | 'never-plain',            // e.g. a Ga that is never sung plain in the raga
+},
+```
+
+- Example: Ga in Shankarabharanam often oscillates up toward Ma.
+- Example: Ni in Kharaharapriya may lean on Sa'.
+- Profiles would be authored per raga by musicians, not computed.
+
+**Roadmap**
+1. One gesture (hold + tiny wiggle, or a second-finger "modifier" touch) → the swara's
+   `default` gamaka, rendered as a `playbackRate` automation curve on the sounding voice.
+2. Author profiles for the five shipped ragas with a Carnatic musician, starting with
+   Kharaharapriya and Shankarabharanam.
+3. Allow the continuous gamakam bend and the idiomatic profile to coexist (bend = free
+   expression; gesture = idiom).
+
+## Ideas for v1
+- **Two-hand tablet mode:** one hand per tetrachord, both resting at once (left hand lower,
+  right hand upper). This needs a two-hand calibration and hand assignment by cluster.
+- **Raga-aware gamaka** as above.
+- **Validate finger inference against video:** record an overhead camera of the hand during
+  play, label fingertips with MediaPipe Hands, align with the exported touch log by
+  timestamp, and measure per-finger accuracy, confusion and drift. Then tune `alpha`,
+  `maxDistFactor` and `halfSwitchMargin` from data.
+- Use the contact ellipse orientation (where reported) as another finger cue.
+- A gentle "breath" mode for the calm-study: a slow drone pulse at a resting breathing rate,
+  with no instruction to follow it.
+- Sample a real mandolin (both strings of a course) at 3–4 roots per octave.

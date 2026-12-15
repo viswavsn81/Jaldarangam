@@ -6,7 +6,11 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Jaladarangam">
 <meta name="theme-color" content="#000000">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <title>Jaladarangam</title>
 <style>
 /* =====================================================================
@@ -32,11 +36,12 @@ html, body {
   -webkit-text-size-adjust: 100%;
 }
 #stage { position: fixed; inset: 0; touch-action: none; }
-#viz { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+#viz { position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; }
 #divider {
   position: absolute; top: 8%; bottom: 8%; left: 50%; width: 1px;
   background: var(--line); pointer-events: none;
 }
+body.dim #divider { display: none; }
 .screen {
   position: fixed; inset: 0; z-index: 20;
   display: flex; flex-direction: column; align-items: center; justify-content: center;
@@ -45,11 +50,20 @@ html, body {
 .screen[hidden] { display: none; }
 #begin h1 { font-weight: 300; letter-spacing: 0.12em; font-size: 28px; margin: 0 0 12px; color: var(--accent); }
 #begin .tap { font-size: 20px; font-weight: 300; margin: 10px 0 18px; }
-#begin p { margin: 4px 0; color: var(--fg-dim); max-width: 34em; font-size: 13px; }
+#begin p { margin: 4px 0; color: var(--fg-dim); max-width: 36em; font-size: 13px; }
 #begin #loadStatus { margin-top: 14px; font-size: 12px; }
+#begin #dataNote { color: var(--fg); }
 #rotate { z-index: 30; display: none; }
 @media (orientation: portrait) { #rotate { display: flex; } }
 #rotate .icon { font-size: 40px; margin-bottom: 12px; transform: rotate(90deg); }
+
+#calib {
+  position: fixed; z-index: 8; left: 0; right: 0; bottom: 10%;
+  text-align: center; color: var(--fg-dim); font-size: 15px; font-weight: 300;
+  pointer-events: none; padding: 0 10%;
+}
+#calib[hidden] { display: none; }
+#calib .count { display: block; font-size: 13px; margin-top: 6px; opacity: 0.7; }
 
 #gear {
   position: fixed; z-index: 10; top: max(8px, env(safe-area-inset-top)); right: max(10px, env(safe-area-inset-right));
@@ -57,19 +71,22 @@ html, body {
   background: transparent; color: var(--fg-dim); opacity: 0.35; font-size: 20px;
   touch-action: manipulation;
 }
+body.dim #gear { opacity: 0.15; font-size: 15px; }
 #menu {
-  position: fixed; z-index: 15; top: 0; right: 0; bottom: 0; width: min(380px, 70vw);
+  position: fixed; z-index: 15; top: 0; right: 0; bottom: 0; width: min(400px, 75vw);
   background: rgba(10, 10, 12, 0.97); border-left: 1px solid var(--line);
   padding: max(14px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 14px 16px;
   overflow-y: auto; touch-action: pan-y; -webkit-overflow-scrolling: touch;
 }
 #menu[hidden] { display: none; }
-#menu h2 { font-size: 14px; font-weight: 500; letter-spacing: 0.1em; margin: 2px 0 10px; color: var(--accent); }
+#menu h2 { font-size: 14px; font-weight: 500; letter-spacing: 0.1em; margin: 2px 0 4px; color: var(--accent); }
+#menu h3 { font-size: 11px; font-weight: 500; letter-spacing: 0.12em; text-transform: uppercase; margin: 16px 0 2px; color: var(--fg-dim); }
 #menu label.row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--line); }
 #menu select, #menu input[type=range] { max-width: 55%; }
 #menu select { background: #141417; color: var(--fg); border: 1px solid #2a2a2e; border-radius: 6px; padding: 4px 6px; font-size: 14px; }
+#menu input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--accent); }
 #menu button { background: #18181b; color: var(--fg); border: 1px solid #2a2a2e; border-radius: 8px; padding: 8px 12px; margin: 10px 8px 0 0; font-size: 14px; }
-#menu .note { color: var(--fg-dim); font-size: 12px; margin-top: 12px; }
+#menu .note { color: var(--fg-dim); font-size: 12px; margin-top: 10px; }
 
 #debug {
   position: fixed; z-index: 12; left: max(8px, env(safe-area-inset-left)); top: max(6px, env(safe-area-inset-top));
@@ -86,55 +103,67 @@ html, body {
   <div id="divider"></div>
 </div>
 
+<div id="calib" hidden><span id="calibText"></span><span class="count" id="calibCount"></span></div>
 <div id="debug" hidden></div>
 
 <button id="gear" aria-label="Settings">&#9881;</button>
 
 <div id="menu" hidden>
   <h2>JALADARANGAM</h2>
-  <label class="row">Raga <select id="setRaga"></select></label>
-  <label class="row">Tonic (Sa) <select id="setTonic"></select></label>
-  <label class="row">Volume <input id="setVolume" type="range" min="0" max="1" step="0.01"></label>
-  <label class="row">Debug overlay <input id="setDebug" type="checkbox"></label>
+  <div id="settings"></div>
+  <h3>Hand &amp; screen</h3>
   <div>
-    <button id="btnTestScale">Play arohanam</button>
-    <button id="btnClose">Close</button>
+    <button id="btnRecal">Recalibrate hand</button>
+    <button id="btnFull">Fullscreen</button>
+    <button id="btnScale">Play arohanam</button>
   </div>
-  <p class="note">Step 1 prototype: left half plays Sa, right half plays Pa.
-    Finger mapping arrives in step 2. On desktop: A S D F / J K L ; play the
-    eight swaras (Shift = octave up, Ctrl = octave down).</p>
-  <p class="note">iPhone: if you hear nothing, check the ring/silent switch and the volume buttons.</p>
+  <h3>Play data (stays on this device)</h3>
+  <div>
+    <button id="btnExport">Export session</button>
+    <button id="btnClear">Clear data</button>
+  </div>
+  <p class="note" id="logStats"></p>
+  <div><button id="btnClose">Close</button></div>
+  <p class="note">iPhone / iPad: the ring/silent switch can mute web audio. Vibration isn't
+    available in Safari. For full screen, use Share &rarr; Add to Home Screen.</p>
+  <p class="note">Desktop: click = touch. A S D F / J K L ; = fingers of the lower / upper half.
+    Shift = octave up, Ctrl = octave down.</p>
 </div>
 
 <div id="begin" class="screen">
   <h1>JALADARANGAM</h1>
   <div class="tap">Tap anywhere to begin</div>
-  <p>Lay the phone flat in landscape and rest one hand on it.</p>
-  <p>iPhone: the ring/silent switch can mute web audio. If you hear nothing, flip it to ring.</p>
+  <p>Lay the device flat in landscape. Rest one hand on it. Each finger is a swara, wherever it lands.</p>
+  <p>iPhone/iPad: the ring/silent switch can mute web audio. If you hear nothing, flip it to ring.</p>
+  <p id="dataNote" hidden>Your play data is recorded only on this device and never sent anywhere.
+    You can export or clear it from the gear menu.</p>
   <p id="loadStatus">preparing sounds…</p>
 </div>
 
 <div id="rotate" class="screen">
   <div class="icon">&#9647;</div>
-  <div>Please rotate your phone to landscape.</div>
+  <div>Please rotate to landscape.</div>
 </div>
 
 <script>
 'use strict';
 /* =====================================================================
    JALADARANGAM: an eyes-free raga instrument where your fingers are
-   the swaras.
+   the swaras, built to study whether playing music, even without
+   skill, calms the mind.
 
    File map (each section is self-contained so it can later become its
    own module in a real repo):
-     1. CONFIG    : every tunable value
-     2. MUSIC     : pure: ragas, swara -> pitch           (@module music)
-     3. AUDIO     : Web Audio engine: pluck synth, samples, voices, limiter
-     4. INPUT     : touch / pointer / keyboard normalization
-     5. UI        : begin screen, gear menu, debug overlay, viz canvas
-     6. APP       : glue: input -> music -> audio
-   Coming in later steps: INFERENCE (pure), GESTURES (pure), FEEDBACK
-   (haptics, cues, wake lock), LOGGING.
+     1. CONFIG     : every tunable value
+     2. MUSIC      : pure: ragas, swara -> pitch            (@module music)
+     3. INFERENCE  : pure: calibration + finger inference   (@module inference)
+     4. GESTURES   : pure: swipe octave, gamakam bend        (@module gestures)
+     5. AUDIO      : Web Audio: pluck synth, samples, voices, cues, drone
+     6. FEEDBACK   : audio cues, haptics, wake lock
+     7. LOGGING    : local play-data log, export, clear
+     8. INPUT      : touch / pointer / keyboard normalization
+     9. UI         : settings menu, canvas (ripples, zones, debug)
+    10. APP        : glue and state machine (begin -> calibrate -> play)
    ===================================================================== */
 
 /* =====================================================================
@@ -150,14 +179,43 @@ const CONFIG = {
   },
   layout: {
     // Notes per half, in finger order (index -> little). Halves are named by
-    // pitch ('lower'/'upper'); which screen side each is on depends on handedness.
+    // pitch; which screen side each is on depends on handedness.
     halves: {
       lower: ['Sa', 'Ri', 'Ga', 'Ma'],
       upper: ['Pa', 'Da', 'Ni', "Sa'"],
     },
     fingerOrder: ['index', 'middle', 'ring', 'little'],
-    thumbRole: 'anchor',    // thumb plays no note
+    thumbRole: 'anchor',    // thumb plays no note; while it rests, it pins the hand to its half
     handedness: 'right',    // 'right' | 'left' (mirrors halves and finger order)
+  },
+  inference: {
+    calibrationHoldMs: 1000,    // hold all five still this long
+    calibrationStillPx: 30,     // ...without moving more than this
+    calibrationStallMs: 1800,   // fewer than five held this long -> retry cue
+    autoHandedness: true,       // calibration detects the hand from the thumb side
+    thumbRadiusRatio: 1.4,      // contact radius >= ratio x finger radius -> thumb
+    thumbDistFactor: 1.3,       // thumb zone tolerance, x maxDist
+    minSpacingPx: 22,           // calibration fails if fingers are closer than this
+    maxSpanOfHalf: 0.95,        // calibration fails if index-to-little span > this x half width
+    maxDistFactor: 1.5,         // reject touches farther than this x average finger spacing
+    alpha: 0.2,                 // EMA: struck finger's zone moves toward the touch
+    anchorAlpha: 0.1,           // the rest of the hand is nudged by this fraction
+    halfSwitchMargin: 0.25,     // the other half must be 25% better to switch halves
+    chordMinTouches: 3,         // >= this many fresh touches: snap the whole hand
+    snapMaxShiftFactor: 2.5,    // max snap shift, x spacing
+    snapShiftPenalty: 0.02,     // prefer smaller snaps when the fit is ambiguous
+    edgeMarginPx: 12,
+  },
+  gestures: {
+    octaveMode: 'immediate-then-shift', // | 'wait-for-gesture'
+    swipeThresholdPx: 25,
+    swipeWindowMs: 250,
+    swipeVerticality: 1.2,      // |dy| must be >= this x |dx|
+    crossfadeMs: 30,
+    gamakam: false,             // slow vertical slide of a held finger bends pitch
+    gamakamRange: 2,            // semitones
+    gamakamPxPerSemitone: 28,
+    oneEuro: { minCutoff: 1.5, beta: 0.02, dCutoff: 1.0 },
   },
   audio: {
     latencyHint: 'interactive',
@@ -168,20 +226,35 @@ const CONFIG = {
     keepAlive: true,        // near-silent loop so the output never idles to sleep
     limiter: { threshold: -10, knee: 6, ratio: 12, attack: 0.002, release: 0.15 },
     pluck: {                // Karplus-Strong fallback voice
-      t60AtRef: 3.2,        // seconds to -60 dB at the reference frequency
-      refHz: 277,
-      minT60: 1.1, maxT60: 4.2,
+      t60AtRef: 3.2, refHz: 277, minT60: 1.1, maxT60: 4.2,
       softness: 0.55,       // excitation low-pass (0 = bright noise, 0.9 = very soft)
       pluckPosition: 0.14,  // fraction of string length (comb filter on excitation)
       courseDetuneCents: 1.5, // mandolin double course: two strings, +/- detune
       peak: 0.6,
     },
-    samples: {
-      manifestUrl: 'samples/mandolin/manifest.json', // {"files":[{"file":"x.wav","midi":61}]}
-    },
+    samples: { manifestUrl: 'samples/mandolin/manifest.json' },
+  },
+  drone: { enabled: false, volume: 0.3 },
+  feedback: {
+    haptics: true,
+    hapticNoteMs: 8,
+    hapticCalibOk: [20, 70, 20, 70, 40],
+    hapticCalibFail: [60],
+    edgeTick: true,
+    halfCue: true,
+    cueVolume: 0.5,
   },
   ui: {
-    debug: true,            // STEP 1: on by default for the latency check
+    mode: 'eyes-free',      // 'eyes-free' | 'visual'
+    showZones: false,
+    dim: false,
+    debug: false,
+  },
+  logging: { persist: false, maxEvents: 50000, maxPersisted: 15000 },
+  // Desktop / no-touch default hand (CSS px, relative to the finger centroid).
+  defaultShape: {
+    offsets: { index: { x: -105, y: 10 }, middle: { x: -35, y: -12 }, ring: { x: 35, y: -8 }, little: { x: 105, y: 12 } },
+    thumbOffset: { x: -170, y: 110 }, spacing: 71, span: 210, fingerRadius: 0, handedness: 'right', centroid: null,
   },
 };
 
@@ -240,7 +313,7 @@ const Music = (() => {
 
   /**
    * Resolve a finger slot to a pitch in the raga.
-   * Returns { slot, swara (displayed slot name), variant, semi, gamakaProfile }
+   * Returns { slot, swara (sounding swara), variant, semi, gamakaProfile }
    * or null when the slot is disabled.
    * missingSlot 'repeat': a slot the raga omits plays the next raga note up.
    */
@@ -277,18 +350,382 @@ const Music = (() => {
 /*@end music*/
 
 /* =====================================================================
-   3. AUDIO (Web Audio engine)
+   3. INFERENCE (pure)
+   Which finger made this touch? There is no hardware finger ID, so the
+   finger is inferred from where the touch lands relative to the hand.
+
+   Model: for each half ('lower', 'upper') the expected screen position
+   ("zone") of index, middle, ring, little and thumb. Zones start as the
+   calibrated hand shape placed in that half and then follow the hand.
+   All functions return new state; nothing here touches the DOM.
+   ===================================================================== */
+/*@module inference*/
+const Inference = (() => {
+  const FINGERS = ['index', 'middle', 'ring', 'little'];
+  const HALVES = ['lower', 'upper'];
+  const DEFAULTS = {
+    autoHandedness: true, thumbRadiusRatio: 1.4, thumbDistFactor: 1.3, minSpacingPx: 22,
+    maxSpanPx: Infinity, maxDistFactor: 1.5, alpha: 0.2, anchorAlpha: 0.1, halfSwitchMargin: 0.25,
+    chordMinTouches: 3, snapMaxShiftFactor: 2.5, snapShiftPenalty: 0.02, edgeMarginPx: 12,
+  };
+  const withDefaults = o => Object.assign({}, DEFAULTS, o || {});
+  const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+  const radiusOf = p => Math.max(p.rx || 0, p.ry || 0);
+  const median = a => { const s = [...a].sort((x, y) => x - y); const m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+  const clamp = (v, lo, hi) => lo > hi ? (lo + hi) / 2 : Math.min(hi, Math.max(lo, v));
+  const centroidOf = pts => ({ x: pts.reduce((s, p) => s + p.x, 0) / pts.length, y: pts.reduce((s, p) => s + p.y, 0) / pts.length });
+
+  /**
+   * Calibration ("hand print") from exactly five resting touches.
+   * Thumb = clearly largest contact if sizes are reported, else lowest on screen.
+   * Other four ordered along the hand: index..little.
+   * -> { ok: true, shape } | { ok: false, reason, count }
+   */
+  function calibrate(points, opts) {
+    const o = withDefaults(opts);
+    if (points.length !== 5) return { ok: false, reason: points.length < 5 ? 'too-few' : 'too-many', count: points.length };
+    const radii = points.map(radiusOf);
+    let thumbIdx = -1, thumbBy = 'position';
+    if (radii.every(r => r > 0)) {
+      const maxR = Math.max(...radii), i = radii.indexOf(maxR);
+      if (maxR >= o.thumbRadiusRatio * median(radii.filter((_, j) => j !== i))) { thumbIdx = i; thumbBy = 'size'; }
+    }
+    if (thumbIdx < 0) points.forEach((p, j) => { if (thumbIdx < 0 || p.y > points[thumbIdx].y) thumbIdx = j; });
+    const thumb = points[thumbIdx];
+    const rest = points.filter((_, j) => j !== thumbIdx);
+    const c = centroidOf(rest);
+    const detectedHandedness = thumb.x < c.x ? 'right' : 'left';
+    const handedness = o.autoHandedness ? detectedHandedness : (o.handedness || 'right');
+    const sorted = [...rest].sort((a, b) => a.x - b.x);
+    if (handedness === 'left') sorted.reverse();
+    let spacing = 0;
+    for (let i = 0; i < 3; i++) spacing += dist(sorted[i], sorted[i + 1]);
+    spacing /= 3;
+    const span = Math.abs(sorted[3].x - sorted[0].x);
+    if (spacing < o.minSpacingPx) return { ok: false, reason: 'too-close', count: 5 };
+    if (span > o.maxSpanPx) return { ok: false, reason: 'too-wide', count: 5, span };
+    const offsets = {};
+    FINGERS.forEach((f, i) => { offsets[f] = { x: sorted[i].x - c.x, y: sorted[i].y - c.y }; });
+    const fingerRadius = radii.every(r => r > 0) ? median(rest.map(radiusOf)) : 0;
+    return {
+      ok: true,
+      shape: {
+        offsets, thumbOffset: { x: thumb.x - c.x, y: thumb.y - c.y },
+        spacing, span, fingerRadius, handedness, detectedHandedness, thumbBy, centroid: c,
+      },
+    };
+  }
+
+  /** Mirror a shape for the other hand. */
+  function mirrorShape(shape) {
+    const offsets = {};
+    for (const f of FINGERS) offsets[f] = { x: -shape.offsets[f].x, y: shape.offsets[f].y };
+    return Object.assign({}, shape, {
+      offsets, thumbOffset: { x: -shape.thumbOffset.x, y: shape.thumbOffset.y },
+      handedness: shape.handedness === 'left' ? 'right' : 'left', centroid: null,
+    });
+  }
+
+  /** Screen side of a half: right hand -> lower half on the left. */
+  function sideOf(half, handedness) { return (half === 'lower') === (handedness !== 'left') ? 'left' : 'right'; }
+  function halfOfX(x, width, handedness) { return ((x < width / 2) === (handedness !== 'left')) ? 'lower' : 'upper'; }
+
+  function placeHand(shape, cx, cy, xRange, screen, margin) {
+    const offs = FINGERS.map(f => shape.offsets[f]);
+    const xs = offs.map(o => o.x), ys = offs.map(o => o.y);
+    // Keep the four fingers inside their half and on screen (the thumb may overhang).
+    const ax = clamp(cx, xRange[0] + margin - Math.min(...xs), xRange[1] - margin - Math.max(...xs));
+    const ay = clamp(cy, margin - Math.min(...ys), screen.h - margin - Math.max(...ys));
+    const zones = {};
+    for (const f of FINGERS) zones[f] = { x: ax + shape.offsets[f].x, y: ay + shape.offsets[f].y };
+    zones.thumb = { x: ax + shape.thumbOffset.x, y: ay + shape.thumbOffset.y };
+    return { zones };
+  }
+
+  /**
+   * Initial model: the hand shape centered in each half, at the height it
+   * was calibrated. The half where calibration happened keeps the measured
+   * position (clamped into that half).
+   */
+  function createModel(shape, screen, opts) {
+    const o = withDefaults(opts);
+    const W = screen.w, halves = {};
+    const cy = shape.centroid ? shape.centroid.y : screen.h * 0.55;
+    const calHalf = shape.centroid ? halfOfX(shape.centroid.x, W, shape.handedness) : null;
+    for (const h of HALVES) {
+      const range = sideOf(h, shape.handedness) === 'left' ? [0, W / 2] : [W / 2, W];
+      const cx = h === calHalf ? shape.centroid.x : (range[0] + range[1]) / 2;
+      halves[h] = placeHand(shape, cx, cy, range, screen, o.edgeMarginPx);
+    }
+    return {
+      handedness: shape.handedness, spacing: shape.spacing, fingerRadius: shape.fingerRadius || 0,
+      maxDist: o.maxDistFactor * shape.spacing, screen: { w: screen.w, h: screen.h },
+      halves, currentHalf: null,
+    };
+  }
+
+  function cloneModel(m) {
+    const halves = {};
+    for (const h of HALVES) {
+      const z = {};
+      for (const k in m.halves[h].zones) z[k] = { x: m.halves[h].zones[k].x, y: m.halves[h].zones[k].y };
+      halves[h] = { zones: z };
+    }
+    return Object.assign({}, m, { screen: Object.assign({}, m.screen), halves });
+  }
+
+  /** Drift correction: struck zone moves alpha toward the touch, the rest of the hand anchorAlpha. */
+  function adaptInPlace(m, half, finger, p, o) {
+    const zs = m.halves[half].zones, z = zs[finger];
+    const dx = p.x - z.x, dy = p.y - z.y;
+    for (const k in zs) {
+      const a = k === finger ? o.alpha : o.anchorAlpha;
+      zs[k].x += a * dx; zs[k].y += a * dy;
+    }
+  }
+  function adapt(model, half, finger, p, opts) {
+    const m = cloneModel(model);
+    adaptInPlace(m, half, finger, p, withDefaults(opts));
+    return m;
+  }
+
+  function nearestZoneDist(zs, p, keys) {
+    let best = Infinity;
+    for (const k of keys) best = Math.min(best, dist(p, zs[k]));
+    return best;
+  }
+
+  function pickHalf(current, cost, margin) {
+    let best = cost.lower <= cost.upper ? 'lower' : 'upper';
+    const other = best === 'lower' ? 'upper' : 'lower';
+    if (current && best !== current && !(cost[best] < cost[other] * (1 - margin))) best = current;
+    return best;
+  }
+
+  /**
+   * Fit a chord (several fresh touches) to a half's zones allowing one
+   * translation. Tries every order-preserving touch->zone matching.
+   */
+  function fitChord(m, half, touches, axis, o) {
+    const zs = m.halves[half].zones;
+    const zoneList = [...FINGERS, 'thumb'].map(k => ({ k, z: zs[k] })).sort((a, b) => axis(a.z) - axis(b.z));
+    const pts = [...touches].sort((a, b) => axis(a) - axis(b)).slice(0, zoneList.length);
+    const n = pts.length;
+    let best = { score: Infinity, cost: Infinity, t: { x: 0, y: 0 } };
+    const chosen = [];
+    const visit = start => {
+      if (chosen.length === n) {
+        let tx = 0, ty = 0;
+        for (let i = 0; i < n; i++) { tx += pts[i].x - zoneList[chosen[i]].z.x; ty += pts[i].y - zoneList[chosen[i]].z.y; }
+        tx /= n; ty /= n;
+        let res = 0;
+        for (let i = 0; i < n; i++) {
+          const ex = pts[i].x - zoneList[chosen[i]].z.x - tx, ey = pts[i].y - zoneList[chosen[i]].z.y - ty;
+          res += ex * ex + ey * ey;
+        }
+        const score = res + o.snapShiftPenalty * n * (tx * tx + ty * ty);
+        if (score < best.score) best = { score, t: { x: tx, y: ty }, cost: Math.sqrt(res / n) + Math.hypot(tx, ty) };
+        return;
+      }
+      for (let j = start; j <= zoneList.length - (n - chosen.length); j++) { chosen.push(j); visit(j + 1); chosen.pop(); }
+    };
+    visit(0);
+    return best;
+  }
+
+  /**
+   * Order-preserving assignment of touches to available finger zones
+   * (dynamic programming). Touches sorted along the hand axis map to
+   * fingers in index->little order, so two touches that both look like
+   * "middle" are split by left-to-right order. A touch farther than
+   * maxDist from every zone stays unassigned ('unknown').
+   */
+  function monotoneAssign(touches, zoneList, maxDist, axis) {
+    const order = touches.map((_, i) => i).sort((a, b) => axis(touches[a]) - axis(touches[b]));
+    const n = order.length, mz = zoneList.length, U = maxDist;
+    const dp = [], ch = [];
+    for (let i = 0; i <= n; i++) { dp.push(new Array(mz + 1).fill(Infinity)); ch.push(new Array(mz + 1).fill(0)); }
+    for (let j = 0; j <= mz; j++) dp[0][j] = 0;
+    for (let i = 1; i <= n; i++) {
+      dp[i][0] = dp[i - 1][0] + U; ch[i][0] = 2;
+      for (let j = 1; j <= mz; j++) {
+        let best = Infinity, c = 0;
+        const d = dist(touches[order[i - 1]], zoneList[j - 1].z);
+        if (d <= maxDist) { best = dp[i - 1][j - 1] + d; c = 3; }     // assign touch i -> finger j
+        if (dp[i][j - 1] < best) { best = dp[i][j - 1]; c = 1; }        // finger j unused
+        if (dp[i - 1][j] + U < best) { best = dp[i - 1][j] + U; c = 2; } // touch i unknown
+        dp[i][j] = best; ch[i][j] = c;
+      }
+    }
+    const out = new Array(n);
+    let i = n, j = mz;
+    while (i > 0) {
+      const c = j === 0 ? 2 : ch[i][j];
+      if (c === 3) { out[order[i - 1]] = { finger: zoneList[j - 1].finger, dist: dist(touches[order[i - 1]], zoneList[j - 1].z) }; i--; j--; }
+      else if (c === 1) j--;
+      else { out[order[i - 1]] = { finger: null, dist: Infinity }; i--; }
+    }
+    return out;
+  }
+
+  /**
+   * Classify a batch of new touches (all touch-downs from one event).
+   * held: currently held touches [{kind:'finger'|'thumb'|..., half, finger}].
+   * -> { results: [{id, kind, half, finger, dist, confidence}], model, half,
+   *      halfChanged, snapped, locked }
+   */
+  function classify(model, touches, held, opts) {
+    const o = withDefaults(opts);
+    const m = cloneModel(model);
+    const hand = (held || []).filter(h => h.kind === 'finger' || h.kind === 'thumb');
+    const axis = p => (m.handedness === 'left' ? -p.x : p.x);
+    let half, snapped = null, locked = false;
+
+    if (hand.length) {
+      // One hand: while any finger or the thumb rests, the hand stays in its half.
+      half = hand[0].half; locked = true;
+    } else if (touches.length >= o.chordMinTouches) {
+      // The hand landed: fit the whole shape, then snap the layout to it.
+      const fits = { lower: fitChord(m, 'lower', touches, axis, o), upper: fitChord(m, 'upper', touches, axis, o) };
+      half = pickHalf(m.currentHalf, { lower: fits.lower.cost, upper: fits.upper.cost }, o.halfSwitchMargin);
+      const t = fits[half].t;
+      if (Math.hypot(t.x, t.y) <= o.snapMaxShiftFactor * m.spacing) {
+        for (const k in m.halves[half].zones) { m.halves[half].zones[k].x += t.x; m.halves[half].zones[k].y += t.y; }
+        snapped = t;
+      }
+    } else {
+      const keys = [...FINGERS, 'thumb'];
+      const cost = {};
+      for (const h of HALVES) cost[h] = touches.reduce((s, p) => s + nearestZoneDist(m.halves[h].zones, p, keys), 0);
+      half = pickHalf(m.currentHalf, cost, o.halfSwitchMargin);
+    }
+
+    const prevHalf = m.currentHalf;
+    m.currentHalf = half;
+    const zs = m.halves[half].zones;
+    const results = new Array(touches.length);
+
+    // Thumb: clearly larger contact near its zone, or nearer the thumb zone than any finger zone.
+    let ti = -1;
+    if (!hand.some(h => h.kind === 'thumb')) {
+      let bestScore = Infinity;
+      touches.forEach((p, i) => {
+        const r = radiusOf(p), dT = dist(p, zs.thumb), dF = nearestZoneDist(zs, p, FINGERS);
+        const bySize = m.fingerRadius > 0 && r > 0 && r >= o.thumbRadiusRatio * m.fingerRadius && dT <= 2.5 * m.maxDist;
+        const byPos = dT < dF && dT <= o.thumbDistFactor * m.maxDist;
+        if (bySize || byPos) {
+          const score = (bySize ? -1e6 : 0) + dT;
+          if (score < bestScore) { bestScore = score; ti = i; }
+        }
+      });
+    }
+    if (ti >= 0) results[ti] = { kind: 'thumb', finger: 'thumb', dist: dist(touches[ti], zs.thumb) };
+
+    const heldFingers = new Set(hand.filter(h => h.kind === 'finger').map(h => h.finger));
+    const avail = FINGERS.filter(f => !heldFingers.has(f)).map(f => ({ finger: f, z: zs[f] }));
+    const restIdx = touches.map((_, i) => i).filter(i => i !== ti);
+    const assigned = monotoneAssign(restIdx.map(i => touches[i]), avail, m.maxDist, axis);
+    restIdx.forEach((i, k) => {
+      const a = assigned[k];
+      results[i] = a.finger
+        ? { kind: 'finger', finger: a.finger, dist: a.dist }
+        : { kind: 'unknown', finger: null, dist: nearestZoneDist(zs, touches[i], FINGERS) };
+    });
+
+    touches.forEach((p, i) => {
+      const r = results[i];
+      r.id = p.id; r.half = half;
+      r.confidence = r.kind === 'unknown' ? 0 : Math.max(0, 1 - r.dist / m.maxDist);
+      if (r.kind !== 'unknown') adaptInPlace(m, half, r.finger, p, o);
+    });
+
+    return { results, model: m, half, halfChanged: prevHalf !== null && prevHalf !== half, snapped, locked };
+  }
+
+  return { FINGERS, HALVES, DEFAULTS, calibrate, mirrorShape, createModel, classify, adapt, sideOf, halfOfX, monotoneAssign };
+})();
+/*@end inference*/
+
+/* =====================================================================
+   4. GESTURES (pure)
+   Per-touch tracker: a quick vertical swipe right after touch-down
+   shifts the octave; afterwards (if gamakam is on) slow vertical motion
+   of the held finger bends the pitch, smoothed by a one-euro filter.
+   ===================================================================== */
+/*@module gestures*/
+const Gestures = (() => {
+  const DEFAULTS = {
+    swipeThresholdPx: 25, swipeWindowMs: 250, swipeVerticality: 1.2, octaveMin: -1, octaveMax: 1,
+    gamakam: false, gamakamRange: 2, gamakamPxPerSemitone: 28,
+    oneEuro: { minCutoff: 1.5, beta: 0.02, dCutoff: 1.0 },
+  };
+  const withDefaults = o => Object.assign({}, DEFAULTS, o || {});
+
+  // One-euro filter as a pure step: (state, x, tMs) -> { state, value }.
+  function oneEuroStep(s, x, t, p) {
+    if (!s) return { state: { x, dx: 0, t }, value: x };
+    const dt = Math.max(1e-3, (t - s.t) / 1000);
+    const a = cutoff => { const tau = 1 / (2 * Math.PI * cutoff); return 1 / (1 + tau / dt); };
+    const dx = (x - s.x) / dt;
+    const edx = s.dx + a(p.dCutoff) * (dx - s.dx);
+    const cutoff = p.minCutoff + p.beta * Math.abs(edx);
+    const ex = s.x + a(cutoff) * (x - s.x);
+    return { state: { x: ex, dx: edx, t }, value: ex };
+  }
+
+  /** state: 'window' (swipe can still happen) -> 'shifted' (swiped, window still open) -> 'held'. */
+  function start(p) {
+    return { id: p.id, x0: p.x, y0: p.y, t0: p.t, state: 'window', octave: 0, baseY: null, bend: 0, filter: null };
+  }
+
+  /** -> { tracker, events: [{type:'octave', octave} | {type:'settle'} | {type:'bend', semitones}] } */
+  function update(tr, p, opts) {
+    const o = withDefaults(opts);
+    const events = [];
+    tr = Object.assign({}, tr);
+    const dt = p.t - tr.t0;
+    if (tr.state === 'window' && dt <= o.swipeWindowMs) {
+      const dy = tr.y0 - p.y, dx = p.x - tr.x0; // up = positive
+      if (Math.abs(dy) >= o.swipeThresholdPx && Math.abs(dy) >= o.swipeVerticality * Math.abs(dx)) {
+        tr.octave = Math.max(o.octaveMin, Math.min(o.octaveMax, Math.sign(dy)));
+        tr.state = 'shifted';
+        events.push({ type: 'octave', octave: tr.octave });
+      }
+      return { tracker: tr, events };
+    }
+    if (tr.state === 'shifted' && dt <= o.swipeWindowMs) return { tracker: tr, events };
+    if (tr.state === 'window' || tr.state === 'shifted') {
+      tr.state = 'held'; tr.baseY = p.y;
+      events.push({ type: 'settle' });
+      return { tracker: tr, events };
+    }
+    if (tr.state === 'held' && o.gamakam) {
+      const raw = Math.max(-o.gamakamRange, Math.min(o.gamakamRange, (tr.baseY - p.y) / o.gamakamPxPerSemitone));
+      const f = oneEuroStep(tr.filter, raw, p.t, o.oneEuro);
+      tr.filter = f.state;
+      if (Math.abs(f.value - tr.bend) > 0.005) { tr.bend = f.value; events.push({ type: 'bend', semitones: f.value }); }
+    }
+    return { tracker: tr, events };
+  }
+
+  return { DEFAULTS, start, update, oneEuroStep };
+})();
+/*@end gestures*/
+
+/* =====================================================================
+   5. AUDIO (Web Audio engine)
    Latency rules: context created and buffers rendered before the first
    touch; notes start straight from the input handler with start(0);
-   no timers, no awaits, no allocation-heavy work in the trigger path.
+   no timers, no awaits, no heavy work in the trigger path.
    ===================================================================== */
 const AudioEngine = (() => {
   const A = CONFIG.audio;
-  let ctx = null, master = null, limiter = null, voiceBus = null;
+  let ctx = null, master = null, limiter = null, voiceBus = null, cueBus = null, droneBus = null;
   const pluckCache = new Map();    // midi -> AudioBuffer (Karplus-Strong)
   let samples = null;              // [{midi, buffer}] sorted, if real samples loaded
-  const voices = new Map();        // voiceKey -> {src, gain, startedAt}
+  const voices = new Map();        // voiceKey -> voice
   let unlocked = false;
+  let drone = null;
 
   function init() {
     const AC = window.AudioContext || window.webkitAudioContext;
@@ -298,10 +735,10 @@ const AudioEngine = (() => {
     const L = A.limiter;
     limiter.threshold.value = L.threshold; limiter.knee.value = L.knee;
     limiter.ratio.value = L.ratio; limiter.attack.value = L.attack; limiter.release.value = L.release;
-    master = ctx.createGain();
-    master.gain.value = A.masterVolume;
-    voiceBus = ctx.createGain();
-    voiceBus.connect(master);
+    master = ctx.createGain(); master.gain.value = A.masterVolume;
+    voiceBus = ctx.createGain(); voiceBus.connect(master);
+    cueBus = ctx.createGain(); cueBus.gain.value = CONFIG.feedback.cueVolume; cueBus.connect(master);
+    droneBus = ctx.createGain(); droneBus.gain.value = 0; droneBus.connect(master);
     master.connect(limiter);
     limiter.connect(ctx.destination);
     return ctx;
@@ -413,7 +850,7 @@ const AudioEngine = (() => {
       return { buffer: best.buffer, rate: Math.pow(2, (midi - best.midi) / 12) };
     }
     let buf = pluckCache.get(m);
-    if (!buf) { buf = renderPluck(m); pluckCache.set(m, buf); } // should not happen if prerendered
+    if (!buf) { buf = renderPluck(m); pluckCache.set(m, buf); } // only if not prerendered
     return { buffer: buf, rate: Math.pow(2, (midi - m) / 12) };
   }
 
@@ -424,8 +861,7 @@ const AudioEngine = (() => {
     // not mute us (to verify on device; harmless where unsupported).
     try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
     if (ctx.state !== 'running') ctx.resume();
-    // Play a 1-sample silent buffer inside the gesture (classic iOS unlock).
-    const s = ctx.createBufferSource();
+    const s = ctx.createBufferSource();          // classic iOS unlock
     s.buffer = ctx.createBuffer(1, 1, ctx.sampleRate);
     s.connect(ctx.destination); s.start(0);
     if (!unlocked && A.keepAlive) startKeepAlive();
@@ -445,29 +881,21 @@ const AudioEngine = (() => {
   function ensureRunning() { if (ctx.state !== 'running') ctx.resume(); }
 
   // ---- Voices ----------------------------------------------------------------
-  /**
-   * Start a note now. voiceKey identifies the finger: re-striking the same
-   * key replaces only that finger's previous voice.
-   */
-  function noteOn(voiceKey, midi, velocity = 1) {
+  function makeVoice(midi, level, offset, fadeIn, bend) {
     const now = ctx.currentTime;
-    const old = voices.get(voiceKey);
-    if (old) release(old, now, A.voiceStealFadeMs / 1000);
-    if (voices.size >= A.maxVoices) { // steal the oldest voice
-      let oldestKey = null, oldest = Infinity;
-      for (const [k, v] of voices) if (v.startedAt < oldest) { oldest = v.startedAt; oldestKey = k; }
-      if (oldestKey !== null) { release(voices.get(oldestKey), now, 0.03); voices.delete(oldestKey); }
-    }
     const { buffer, rate } = pickBuffer(midi);
     const src = ctx.createBufferSource();
     src.buffer = buffer;
-    src.playbackRate.value = rate;
+    src.playbackRate.value = rate * Math.pow(2, (bend || 0) / 12);
     const gain = ctx.createGain();
-    gain.gain.value = A.noteGain * velocity;
+    if (fadeIn > 0) { gain.gain.setValueAtTime(0, now); gain.gain.linearRampToValueAtTime(level, now + fadeIn); }
+    else gain.gain.value = level;
     src.connect(gain); gain.connect(voiceBus);
-    src.start(0);
-    const v = { src, gain, startedAt: now, midi };
-    src.onended = () => { try { gain.disconnect(); } catch (e) {} if (voices.get(voiceKey) === v) voices.delete(voiceKey); };
+    if (offset > 0) src.start(0, Math.min(offset, buffer.duration - 0.01)); else src.start(0);
+    return { src, gain, startedAt: now, midi, baseRate: rate, bend: bend || 0, level };
+  }
+  function track(voiceKey, v) {
+    v.src.onended = () => { try { v.gain.disconnect(); } catch (e) {} if (voices.get(voiceKey) === v) voices.delete(voiceKey); };
     voices.set(voiceKey, v);
     return v;
   }
@@ -479,6 +907,99 @@ const AudioEngine = (() => {
       v.src.stop(now + fade + 0.005);
     } catch (e) {}
   }
+
+  /**
+   * Start a note now. voiceKey identifies the finger: re-striking the same
+   * finger replaces only that finger's previous voice.
+   */
+  function noteOn(voiceKey, midi, velocity = 1) {
+    const now = ctx.currentTime;
+    const old = voices.get(voiceKey);
+    if (old) release(old, now, A.voiceStealFadeMs / 1000);
+    if (voices.size >= A.maxVoices) { // steal the oldest voice
+      let oldestKey = null, oldest = Infinity;
+      for (const [k, v] of voices) if (v.startedAt < oldest) { oldest = v.startedAt; oldestKey = k; }
+      if (oldestKey !== null) { release(voices.get(oldestKey), now, 0.03); voices.delete(oldestKey); }
+    }
+    return track(voiceKey, makeVoice(midi, A.noteGain * velocity, 0, 0, 0));
+  }
+
+  /**
+   * Octave shift of a sounding voice: crossfade to the new pitch, entering
+   * the new note at the same point of its decay (no second pluck).
+   */
+  function shift(voiceKey, newMidi, crossfadeMs) {
+    const v = voices.get(voiceKey);
+    if (!v) return null;
+    const now = ctx.currentTime, fade = crossfadeMs / 1000;
+    const elapsed = now - v.startedAt;
+    const nv = makeVoice(newMidi, v.level, elapsed, fade, v.bend);
+    nv.startedAt = v.startedAt;
+    release(v, now, fade);
+    return track(voiceKey, nv);
+  }
+
+  /** Gamakam: bend a sounding voice by a (fractional) number of semitones. */
+  function setBend(voiceKey, semitones) {
+    const v = voices.get(voiceKey);
+    if (!v) return;
+    v.bend = semitones;
+    v.src.playbackRate.setTargetAtTime(v.baseRate * Math.pow(2, semitones / 12), ctx.currentTime, 0.008);
+  }
+
+  // ---- Soft cue tones (calibration, edge tick, half change) -----------------
+  function tone(hz, dur, gain, opts = {}) {
+    if (!ctx) return;
+    const now = ctx.currentTime + (opts.delay || 0);
+    const osc = ctx.createOscillator();
+    osc.type = opts.type || 'sine';
+    osc.frequency.setValueAtTime(hz, now);
+    if (opts.glideTo) osc.frequency.exponentialRampToValueAtTime(opts.glideTo, now + dur);
+    const g = ctx.createGain();
+    const att = opts.attack || 0.01;
+    g.gain.setValueAtTime(0, now);
+    g.gain.linearRampToValueAtTime(gain, now + att);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+    osc.connect(g); g.connect(cueBus);
+    osc.start(now); osc.stop(now + dur + 0.02);
+    osc.onended = () => { try { g.disconnect(); } catch (e) {} };
+  }
+  function setCueVolume(x) { if (cueBus) cueBus.gain.value = x; }
+
+  // ---- Drone (soft Sa + Pa + low Sa) -----------------------------------------
+  function droneStart(saMidi) {
+    droneStop(true);
+    const now = ctx.currentTime;
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass'; lp.frequency.value = 900; lp.Q.value = 0.3;
+    lp.connect(droneBus);
+    const oscs = [];
+    for (const [semi, lvl] of [[-12, 0.5], [-5, 0.35], [0, 0.25]]) {
+      for (const det of [-3, 3]) {
+        const o = ctx.createOscillator();
+        o.type = 'sawtooth';
+        o.frequency.value = Music.midiToHz(saMidi + semi);
+        o.detune.value = det;
+        const g = ctx.createGain(); g.gain.value = lvl * 0.06;
+        o.connect(g); g.connect(lp); o.start(now);
+        oscs.push(o);
+      }
+    }
+    droneBus.gain.cancelScheduledValues(now);
+    droneBus.gain.setValueAtTime(droneBus.gain.value, now);
+    droneBus.gain.linearRampToValueAtTime(CONFIG.drone.volume, now + 1.5);
+    drone = { oscs, lp };
+  }
+  function droneStop(immediate) {
+    if (!drone) return;
+    const now = ctx.currentTime, d = drone, t = immediate ? 0.05 : 1.0;
+    droneBus.gain.cancelScheduledValues(now);
+    droneBus.gain.setValueAtTime(droneBus.gain.value, now);
+    droneBus.gain.linearRampToValueAtTime(0, now + t);
+    for (const o of d.oscs) o.stop(now + t + 0.05);
+    drone = null;
+  }
+  function droneVolume(x) { if (drone) droneBus.gain.setTargetAtTime(x, ctx.currentTime, 0.1); }
 
   function setVolume(x) { if (master) master.gain.setTargetAtTime(x, ctx.currentTime, 0.02); }
 
@@ -493,19 +1014,113 @@ const AudioEngine = (() => {
     };
   }
 
-  return { init, prerender, loadSamples, unlock, ensureRunning, noteOn, setVolume, latencyInfo, bufferFor: pickBuffer, get ctx() { return ctx; } };
+  return {
+    init, prerender, loadSamples, unlock, ensureRunning, noteOn, shift, setBend, tone, setCueVolume,
+    droneStart, droneStop, droneVolume, setVolume, latencyInfo, bufferFor: pickBuffer,
+    get ctx() { return ctx; },
+  };
 })();
 
 /* =====================================================================
-   4. INPUT
+   6. FEEDBACK (eyes-free: sound cues, haptics, wake lock)
+   ===================================================================== */
+const Feedback = (() => {
+  const F = CONFIG.feedback;
+  const canVibrate = typeof navigator.vibrate === 'function';
+  const hz = semi => Music.midiToHz(Music.tonicMidi(CONFIG.music.tonic, CONFIG.music.tonicOctave) + semi);
+  let wakeLock = null;
+
+  function vibrate(pattern) { if (F.haptics && canVibrate) { try { navigator.vibrate(pattern); } catch (e) {} } }
+
+  // Calibration: one soft rising tone per finger registered (Sa Ri Ga Pa Da, an octave up).
+  const REG = [12, 14, 16, 19, 21];
+  function registered(i) { AudioEngine.tone(hz(REG[Math.min(i, 4)]), 0.35, 0.35, { attack: 0.015 }); vibrate(10); }
+  function calibOk() {
+    for (const [s, d] of [[0, 0], [7, 0.08], [12, 0.16]]) AudioEngine.tone(hz(s), 1.8, 0.28, { attack: 0.08, delay: d, type: 'triangle' });
+    vibrate(F.hapticCalibOk);
+  }
+  // Phone speakers barely reproduce < 300 Hz, so "low" cues sit around Sa-Pa of the middle octave.
+  function calibFail() {
+    AudioEngine.tone(hz(0), 0.8, 0.3, { attack: 0.04, glideTo: hz(-2), type: 'triangle' });
+    AudioEngine.tone(hz(-12), 0.8, 0.25, { attack: 0.04, glideTo: hz(-14), type: 'triangle' });
+    vibrate(F.hapticCalibFail);
+  }
+  function note() { vibrate(F.hapticNoteMs); }
+  function edge() { if (F.edgeTick) AudioEngine.tone(hz(-5), 0.06, 0.12, { attack: 0.003, type: 'triangle' }); }
+  function halfChanged(half) {
+    if (!F.halfCue) return;
+    // Soft glide from Pa: up to Sa into the upper half, down to Sa into the lower half.
+    if (half === 'upper') AudioEngine.tone(hz(19), 0.18, 0.06, { attack: 0.02, glideTo: hz(24) });
+    else AudioEngine.tone(hz(19), 0.18, 0.06, { attack: 0.02, glideTo: hz(12) });
+  }
+
+  async function keepAwake() {
+    try {
+      if ('wakeLock' in navigator && document.visibilityState === 'visible' && !wakeLock) {
+        wakeLock = await navigator.wakeLock.request('screen');
+        wakeLock.addEventListener('release', () => { wakeLock = null; });
+      }
+    } catch (e) { wakeLock = null; }
+  }
+
+  return { canVibrate, registered, calibOk, calibFail, note, edge, halfChanged, keepAwake, get awake() { return !!wakeLock; } };
+})();
+
+/* =====================================================================
+   7. LOGGING (local only: no personal data, no network)
+   ===================================================================== */
+const Log = (() => {
+  const L = CONFIG.logging;
+  const KEY = 'jdg.log.v1';
+  const sessionId = Array.from({ length: 4 }, () => Math.floor(Math.random() * 0x10000).toString(16).padStart(4, '0')).join('');
+  const startedAt = new Date().toISOString();
+  let events = [];
+  let saveTimer = null;
+
+  function load() {
+    try { const s = localStorage.getItem(KEY); if (s) events = JSON.parse(s); } catch (e) { events = []; }
+  }
+  function save() {
+    saveTimer = null;
+    if (!L.persist) return;
+    try { localStorage.setItem(KEY, JSON.stringify(events.slice(-L.maxPersisted))); } catch (e) {}
+  }
+  function log(type, data) {
+    events.push(Object.assign({
+      ts: Date.now(), t: Math.round(performance.now()), session: sessionId, type,
+      raga: CONFIG.music.raga, mode: CONFIG.ui.mode,
+    }, data));
+    if (events.length > L.maxEvents) events.splice(0, events.length - L.maxEvents);
+    if (L.persist && !saveTimer) saveTimer = setTimeout(save, 3000);
+  }
+  function setPersist(on) {
+    L.persist = on;
+    if (on) save(); else { try { localStorage.removeItem(KEY); } catch (e) {} }
+  }
+  function exportJSON(extra) {
+    const data = Object.assign({ app: 'jaladarangam', format: 1, sessionId, exportedAt: new Date().toISOString(), startedAt }, extra, { events });
+    const blob = new Blob([JSON.stringify(data)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `jaladarangam-${startedAt.slice(0, 10)}-${sessionId}.json`;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  }
+  function clear() { events = []; try { localStorage.removeItem(KEY); } catch (e) {} }
+
+  return { init() { if (L.persist) load(); }, log, setPersist, exportJSON, clear, get count() { return events.length; }, sessionId };
+})();
+
+/* =====================================================================
+   8. INPUT
    Normalizes touch / mouse / keyboard into
-     { id, x, y, rx, ry, t (event timestamp), source }
+     { id, x, y, rx, ry, force, t (event timestamp), source }
    Touch Events are used for touch so that simultaneous touches arrive
-   in one batch (needed for finger-conflict resolution in step 2).
+   in one batch (needed for finger-conflict resolution).
    ===================================================================== */
 const Input = (() => {
   let handlers = { down() {}, move() {}, up() {}, key() {} };
-  const live = new Map(); // id -> latest point (for the debug overlay)
+  const live = new Map(); // id -> latest point
 
   function fromTouch(t, ev) {
     return {
@@ -515,6 +1130,9 @@ const Input = (() => {
     };
   }
   function batch(ev) { const a = []; for (let i = 0; i < ev.changedTouches.length; i++) a.push(fromTouch(ev.changedTouches[i], ev)); return a; }
+  function fromPointer(ev) {
+    return { id: 'p' + ev.pointerId, x: ev.clientX, y: ev.clientY, rx: 0, ry: 0, force: ev.pressure || 0, t: ev.timeStamp, source: ev.pointerType };
+  }
 
   function attach(el, h) {
     handlers = Object.assign(handlers, h);
@@ -530,17 +1148,17 @@ const Input = (() => {
       if (ev.pointerType === 'touch') return;
       ev.preventDefault();
       try { el.setPointerCapture(ev.pointerId); } catch (e) {}
-      const p = { id: 'p' + ev.pointerId, x: ev.clientX, y: ev.clientY, rx: (ev.width || 0) / 2, ry: (ev.height || 0) / 2, force: ev.pressure || 0, t: ev.timeStamp, source: ev.pointerType };
+      const p = fromPointer(ev);
       live.set(p.id, p); handlers.down([p], ev);
     });
     el.addEventListener('pointermove', ev => {
       if (ev.pointerType === 'touch' || !live.has('p' + ev.pointerId)) return;
-      const p = { id: 'p' + ev.pointerId, x: ev.clientX, y: ev.clientY, rx: 0, ry: 0, force: ev.pressure || 0, t: ev.timeStamp, source: ev.pointerType };
+      const p = fromPointer(ev);
       live.set(p.id, p); handlers.move([p], ev);
     });
     const pend = ev => {
       if (ev.pointerType === 'touch' || !live.has('p' + ev.pointerId)) return;
-      const p = live.get('p' + ev.pointerId); live.delete(p.id); handlers.up([p], ev);
+      const p = fromPointer(ev); live.delete(p.id); handlers.up([p], ev);
     };
     el.addEventListener('pointerup', pend);
     el.addEventListener('pointercancel', pend);
@@ -559,111 +1177,230 @@ const Input = (() => {
 })();
 
 /* =====================================================================
-   5. UI (begin screen, gear menu, debug overlay, viz canvas)
+   9. UI (settings menu, canvas: ripples, zones, debug overlay)
    ===================================================================== */
 const UI = (() => {
   const $ = id => document.getElementById(id);
-  const canvas = $('viz'), g = canvas.getContext('2d');
+  const canvas = $('viz'), g = canvas.getContext('2d'), el = $('debug');
   const ripples = [];
-  let dpr = 1;
-  const lat = { last: null, samples: [] };
+  let dpr = 1, app = null;
+  const lat = { samples: [], last: null };
+
+  const SETTINGS = [
+    { section: 'Sound' },
+    { key: 'music.raga', label: 'Raga', type: 'select', options: () => Object.entries(Music.RAGAS).map(([k, r]) => [k, r.name]) },
+    { key: 'music.tonic', label: 'Tonic (Sa)', type: 'select', options: () => Music.TONIC_NAMES.map(t => [t, t]) },
+    { key: 'audio.masterVolume', label: 'Volume', type: 'range', min: 0, max: 1, step: 0.01 },
+    { key: 'drone.enabled', label: 'Sa–Pa drone', type: 'check' },
+    { key: 'drone.volume', label: 'Drone volume', type: 'range', min: 0, max: 0.8, step: 0.01 },
+    { section: 'Playing' },
+    { key: 'layout.handedness', label: 'Hand', type: 'select', options: () => [['right', 'Right hand'], ['left', 'Left hand']] },
+    { key: 'gestures.octaveMode', label: 'Octave swipe', type: 'select', options: () => [['immediate-then-shift', 'Play, then shift'], ['wait-for-gesture', 'Wait for swipe']] },
+    { key: 'gestures.gamakam', label: 'Gamakam (hold & slide)', type: 'check' },
+    { key: 'music.missingSlot', label: 'Mohanam gaps', type: 'select', options: () => [['repeat', 'Play next swara'], ['disable', 'Silent']] },
+    { section: 'Feedback' },
+    { key: 'feedback.haptics', label: 'Vibration (Android)', type: 'check' },
+    { key: 'feedback.halfCue', label: 'Cue when hand changes half', type: 'check' },
+    { key: 'feedback.edgeTick', label: 'Tick for unrecognised touch', type: 'check' },
+    { key: 'feedback.cueVolume', label: 'Cue volume', type: 'range', min: 0, max: 1, step: 0.01 },
+    { section: 'Display' },
+    { key: 'ui.mode', label: 'Mode', type: 'select', options: () => [['eyes-free', 'Eyes-free'], ['visual', 'Visual (labels)']] },
+    { key: 'ui.showZones', label: 'Show finger zones', type: 'check' },
+    { key: 'ui.dim', label: 'Dim (only the gear)', type: 'check' },
+    { key: 'ui.debug', label: 'Debug overlay', type: 'check' },
+    { section: 'Data' },
+    { key: 'logging.persist', label: 'Keep play log between visits', type: 'check' },
+  ];
+  const getPath = k => k.split('.').reduce((o, p) => o[p], CONFIG);
+  const setPath = (k, v) => { const ps = k.split('.'); const last = ps.pop(); ps.reduce((o, p) => o[p], CONFIG)[last] = v; };
+
+  function buildMenu() {
+    const root = $('settings');
+    for (const s of SETTINGS) {
+      if (s.section) { const h = document.createElement('h3'); h.textContent = s.section; root.appendChild(h); continue; }
+      const row = document.createElement('label'); row.className = 'row';
+      row.appendChild(document.createTextNode(s.label));
+      let input;
+      if (s.type === 'select') {
+        input = document.createElement('select');
+        for (const [v, t] of s.options()) input.add(new Option(t, v));
+        input.value = getPath(s.key);
+        input.onchange = () => { setPath(s.key, input.value); app.applySetting(s.key); };
+      } else if (s.type === 'check') {
+        input = document.createElement('input'); input.type = 'checkbox';
+        input.checked = !!getPath(s.key);
+        input.onchange = () => { setPath(s.key, input.checked); app.applySetting(s.key); };
+      } else {
+        input = document.createElement('input'); input.type = 'range';
+        input.min = s.min; input.max = s.max; input.step = s.step; input.value = getPath(s.key);
+        input.oninput = () => { setPath(s.key, +input.value); app.applySetting(s.key); };
+      }
+      input.dataset.key = s.key;
+      row.appendChild(input); root.appendChild(row);
+    }
+    $('gear').onclick = () => { $('menu').hidden = !$('menu').hidden; refreshStats(); };
+    $('btnClose').onclick = () => { $('menu').hidden = true; };
+    $('btnRecal').onclick = () => { $('menu').hidden = true; app.recalibrate(); };
+    $('btnFull').onclick = () => app.fullscreen();
+    $('btnScale').onclick = () => app.playArohanam();
+    $('btnExport').onclick = () => app.exportLog();
+    $('btnClear').onclick = () => { app.clearData(); refreshStats(); };
+  }
+  function syncMenu() {
+    for (const el of $('settings').querySelectorAll('[data-key]')) {
+      const v = getPath(el.dataset.key);
+      if (el.type === 'checkbox') el.checked = !!v; else el.value = v;
+    }
+  }
+  function refreshStats() { $('logStats').textContent = `${Log.count} events logged this session (session ${Log.sessionId}).`; }
+
+  function applyDisplay() {
+    document.body.classList.toggle('dim', !!CONFIG.ui.dim);
+    $('debug').hidden = !CONFIG.ui.debug;
+  }
 
   function resize() {
     dpr = window.devicePixelRatio || 1;
     canvas.width = Math.round(innerWidth * dpr); canvas.height = Math.round(innerHeight * dpr);
   }
 
-  function ripple(x, y, label) { ripples.push({ x, y, label, born: performance.now() }); }
+  function ripple(x, y, label) {
+    if (CONFIG.ui.mode === 'visual' || CONFIG.ui.debug) ripples.push({ x, y, label, born: performance.now() });
+  }
 
-  function recordLatency(ms) {
-    lat.last = ms; lat.samples.push(ms);
-    if (lat.samples.length > 40) lat.samples.shift();
+  function recordLatency(ms) { lat.last = ms; lat.samples.push(ms); if (lat.samples.length > 40) lat.samples.shift(); }
+
+  function showCalib(text, count) {
+    $('calib').hidden = !text;
+    $('calibText').textContent = text || '';
+    $('calibCount').textContent = count || '';
+  }
+
+  // ---- drawing --------------------------------------------------------------
+  function drawZones(model, debug) {
+    const raga = CONFIG.music.raga;
+    for (const h of Inference.HALVES) {
+      const zs = model.halves[h].zones;
+      const cur = model.currentHalf === h;
+      Inference.FINGERS.forEach((f, i) => {
+        const z = zs[f];
+        const r = Music.resolveSlot(raga, CONFIG.layout.halves[h][i], CONFIG.music.missingSlot);
+        g.strokeStyle = `rgba(201,168,106,${cur ? 0.22 : 0.1})`;
+        g.lineWidth = 1;
+        g.beginPath(); g.arc(z.x, z.y, model.spacing * 0.45, 0, Math.PI * 2); g.stroke();
+        g.fillStyle = `rgba(201,168,106,${cur ? 0.35 : 0.18})`;
+        g.font = '13px -apple-system, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+        g.fillText(r ? r.swara : '·', z.x, z.y);
+        if (debug) {
+          g.setLineDash([3, 5]);
+          g.strokeStyle = 'rgba(143,166,138,0.25)';
+          g.beginPath(); g.arc(z.x, z.y, model.maxDist, 0, Math.PI * 2); g.stroke();
+          g.setLineDash([]);
+        }
+      });
+      const t = zs.thumb;
+      g.strokeStyle = `rgba(185,180,168,${cur ? 0.18 : 0.08})`;
+      g.beginPath(); g.arc(t.x, t.y, model.spacing * 0.5, 0, Math.PI * 2); g.stroke();
+    }
   }
 
   function frame() {
     requestAnimationFrame(frame);
-    const debug = CONFIG.ui.debug;
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.clearRect(0, 0, innerWidth, innerHeight);
+    if (CONFIG.ui.dim && !CONFIG.ui.debug) { ripples.length = 0; return; }
+    const st = app.state();
+    const debug = CONFIG.ui.debug;
+    if (st.model && (CONFIG.ui.showZones || debug) && st.phase === 'play') drawZones(st.model, debug);
     const now = performance.now();
+    for (let i = ripples.length - 1; i >= 0; i--) {
+      const r = ripples[i], age = (now - r.born) / 800;
+      if (age >= 1) { ripples.splice(i, 1); continue; }
+      g.strokeStyle = `rgba(201,168,106,${0.45 * (1 - age)})`;
+      g.lineWidth = 1.5;
+      g.beginPath(); g.arc(r.x, r.y, 16 + 44 * age, 0, Math.PI * 2); g.stroke();
+      g.fillStyle = `rgba(201,168,106,${0.85 * (1 - age)})`;
+      g.font = '16px -apple-system, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+      g.fillText(r.label, r.x, r.y - 30 - 30 * age);
+    }
     if (debug) {
-      for (let i = ripples.length - 1; i >= 0; i--) {
-        const r = ripples[i], age = (now - r.born) / 700;
-        if (age >= 1) { ripples.splice(i, 1); continue; }
-        g.strokeStyle = `rgba(201,168,106,${0.5 * (1 - age)})`;
-        g.lineWidth = 1.5;
-        g.beginPath(); g.arc(r.x, r.y, 18 + 40 * age, 0, Math.PI * 2); g.stroke();
-        g.fillStyle = `rgba(201,168,106,${0.8 * (1 - age)})`;
-        g.font = '15px -apple-system, sans-serif'; g.textAlign = 'center';
-        g.fillText(r.label, r.x, r.y - 30 - 40 * age);
-      }
       for (const p of Input.live.values()) {
-        const rad = Math.max(10, p.rx || 0, p.ry || 0);
-        g.strokeStyle = 'rgba(143,166,138,0.6)'; g.lineWidth = 1;
-        g.beginPath(); g.ellipse(p.x, p.y, Math.max(10, p.rx || rad), Math.max(10, p.ry || rad), 0, 0, Math.PI * 2); g.stroke();
+        const h = st.held.get(p.id);
+        g.strokeStyle = 'rgba(143,166,138,0.7)'; g.lineWidth = 1;
+        g.beginPath(); g.ellipse(p.x, p.y, Math.max(8, p.rx || 0), Math.max(8, p.ry || 0), 0, 0, Math.PI * 2); g.stroke();
+        if (h) {
+          g.fillStyle = 'rgba(143,166,138,0.9)'; g.font = '11px ui-monospace, monospace'; g.textAlign = 'left';
+          const lbl = h.kind === 'finger'
+            ? `${h.finger} ${h.swara || ''}${h.octave > 0 ? '↑' : h.octave < 0 ? '↓' : ''} d=${h.dist.toFixed(0)} ${h.tracker ? h.tracker.state : ''}${h.bend ? ' bend ' + h.bend.toFixed(2) : ''}`
+            : h.kind;
+          g.fillText(lbl, p.x + 18, p.y - 18);
+        }
       }
-      drawDebugText();
-    } else ripples.length = 0;
+      drawDebugText(st);
+    }
   }
 
-  const f3 = s => s == null ? 'n/a' : (s * 1000).toFixed(1) + ' ms';
-  function drawDebugText() {
-    const el = $('debug');
+  const ms = s => s == null ? 'n/a' : (s * 1000).toFixed(1) + ' ms';
+  function drawDebugText(st) {
     const li = AudioEngine.latencyInfo();
-    const avg = lat.samples.length ? lat.samples.reduce((a, b) => a + b, 0) / lat.samples.length : null;
-    const est = (avg ?? 0) + 1000 * ((li.baseLatency ?? 0) + (li.outputLatency ?? 0));
-    const touches = [...Input.live.values()].map(p => `${p.id} (${p.x | 0},${p.y | 0}) r=${(p.rx || 0).toFixed(0)}x${(p.ry || 0).toFixed(0)}`).join('\n  ');
+    const s = lat.samples;
+    const med = s.length ? [...s].sort((a, b) => a - b)[s.length >> 1] : null;
+    // iOS Safari's touch timeStamp uses a different clock from performance.now(),
+    // which shows up as a constant ~200 ms. Don't report it as latency.
+    const handler = med == null ? 'n/a' : med > 100 ? "can't measure here (touch clock differs)" : `median ${med.toFixed(1)} ms`;
+    const m = st.model, sh = st.shape;
     el.textContent =
-      `audio      ${li.state} @ ${li.sampleRate} Hz\n` +
-      `voice      ${li.source}, ${li.voices} sounding\n` +
-      `base lat   ${f3(li.baseLatency)}\n` +
-      `output lat ${f3(li.outputLatency)}\n` +
-      `handler    last ${lat.last == null ? 'n/a' : lat.last.toFixed(1) + ' ms'}, avg ${avg == null ? 'n/a' : avg.toFixed(1) + ' ms'}\n` +
-      `est. total ~${est.toFixed(1)} ms (+ touchscreen scan, not measurable here)\n` +
-      `touches    ${Input.live.size ? '\n  ' + touches : 'none'}`;
+      `audio      ${li.state} @ ${li.sampleRate} Hz, ${li.source}, ${li.voices} sounding\n` +
+      `latency    base ${ms(li.baseLatency)}, output ${ms(li.outputLatency)}, handler ${handler}\n` +
+      `hand       ${sh ? `${sh.handedness}, spacing ${sh.spacing.toFixed(0)}px, span ${sh.span.toFixed(0)}px, finger r ${(sh.fingerRadius || 0).toFixed(0)}, thumb by ${sh.thumbBy || 'default'}` : 'not calibrated'}\n` +
+      `model      half ${m ? m.currentHalf : '-'}, maxDist ${m ? m.maxDist.toFixed(0) : '-'}px, phase ${st.phase}\n` +
+      `last       ${st.last || '-'}\n` +
+      `unknown    ${st.unknown}   octave mode ${CONFIG.gestures.octaveMode}   gamakam ${CONFIG.gestures.gamakam ? 'on' : 'off'}   wake lock ${Feedback.awake ? 'on' : 'off'}`;
   }
 
-  function setDebug(on) { CONFIG.ui.debug = on; $('debug').hidden = !on; }
-
-  function buildMenu(app) {
-    const raga = $('setRaga'), tonic = $('setTonic');
-    for (const [k, r] of Object.entries(Music.RAGAS)) raga.add(new Option(r.name, k));
-    for (const t of Music.TONIC_NAMES) tonic.add(new Option(t, t));
-    raga.value = CONFIG.music.raga; tonic.value = CONFIG.music.tonic;
-    $('setVolume').value = CONFIG.audio.masterVolume;
-    $('setDebug').checked = CONFIG.ui.debug;
-    raga.onchange = () => app.setRaga(raga.value);
-    tonic.onchange = () => app.setTonic(tonic.value);
-    $('setVolume').oninput = e => { CONFIG.audio.masterVolume = +e.target.value; AudioEngine.setVolume(+e.target.value); };
-    $('setDebug').onchange = e => setDebug(e.target.checked);
-    $('btnTestScale').onclick = () => app.playArohanam();
-    $('gear').onclick = () => { $('menu').hidden = !$('menu').hidden; };
-    $('btnClose').onclick = () => { $('menu').hidden = true; };
-  }
-
-  function init(app) {
+  function init(a) {
+    app = a;
     resize(); window.addEventListener('resize', resize);
-    buildMenu(app);
-    setDebug(CONFIG.ui.debug);
+    buildMenu();
+    applyDisplay();
     requestAnimationFrame(frame);
   }
 
-  return { init, ripple, recordLatency, setLoadStatus: s => { $('loadStatus').textContent = s; } };
+  return { init, ripple, recordLatency, showCalib, applyDisplay, syncMenu, refreshStats, setLoadStatus: s => { $('loadStatus').textContent = s; } };
 })();
 
 /* =====================================================================
-   6. APP (glue)
+   10. APP (glue and state machine: begin -> calibrate -> play)
    ===================================================================== */
 const App = (() => {
-  let baseMidi = 0;
-  let started = false;
+  const SETTINGS_KEY = 'jdg.settings.v1', SHAPE_KEY = 'jdg.shape.v1', SEEN_KEY = 'jdg.seen.v1';
+  const PERSISTED = ['music.raga', 'music.tonic', 'music.missingSlot', 'audio.masterVolume', 'drone.enabled', 'drone.volume',
+    'layout.handedness', 'gestures.octaveMode', 'gestures.gamakam', 'feedback.haptics', 'feedback.halfCue', 'feedback.edgeTick',
+    'feedback.cueVolume', 'ui.mode', 'ui.showZones', 'ui.dim', 'ui.debug', 'logging.persist'];
+  const isTouchDevice = (navigator.maxTouchPoints || 0) > 0 || 'ontouchstart' in window;
 
-  // Which half a screen x falls in, by pitch. Right hand: left side = lower.
-  function halfAt(x) {
-    const leftSide = x < innerWidth / 2;
-    const lowerOnLeft = CONFIG.layout.handedness !== 'left';
-    return leftSide === lowerOnLeft ? 'lower' : 'upper';
-  }
+  let phase = 'begin';               // 'begin' | 'calibrate' | 'play'
+  let baseMidi = 0;
+  let shape = null, model = null;
+  const held = new Map();            // touch id -> {kind, half, finger, slot, voiceKey, tracker, octave, played, ...}
+  let unknownCount = 0, lastText = '';
+
+  const store = {
+    get(k) { try { const s = localStorage.getItem(k); return s ? JSON.parse(s) : null; } catch (e) { return null; } },
+    set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} },
+    del(k) { try { localStorage.removeItem(k); } catch (e) {} },
+  };
+  const getPath = k => k.split('.').reduce((o, p) => o[p], CONFIG);
+  const setPath = (k, v) => { const ps = k.split('.'); const last = ps.pop(); ps.reduce((o, p) => o[p], CONFIG)[last] = v; };
+
+  const infOpts = () => Object.assign({}, CONFIG.inference, {
+    handedness: CONFIG.layout.handedness,
+    maxSpanPx: CONFIG.inference.maxSpanOfHalf * innerWidth / 2,
+  });
+  const gestOpts = () => {
+    const G = CONFIG.gestures, oct = CONFIG.music.octaves;
+    return Object.assign({}, G, { octaveMin: Math.min(...oct), octaveMax: Math.max(...oct) });
+  };
 
   function recompute() {
     baseMidi = Music.tonicMidi(CONFIG.music.tonic, CONFIG.music.tonicOctave);
@@ -671,82 +1408,345 @@ const App = (() => {
     return AudioEngine.prerender(midis);
   }
 
-  /** The single place a note is played; logging/haptics hook in here later. */
-  function play(voiceKey, slot, octave, evTimeStamp, x, y) {
-    const r = Music.resolveSlot(CONFIG.music.raga, slot, CONFIG.music.missingSlot);
+  function rebuildModel() {
+    if (!shape) return;
+    model = Inference.createModel(shape, { w: innerWidth, h: innerHeight }, infOpts());
+  }
+
+  // ---- sounding a finger ------------------------------------------------------
+  function midiOf(entry) {
+    const r = Music.resolveSlot(CONFIG.music.raga, entry.slot, CONFIG.music.missingSlot);
     if (!r) return null;
-    AudioEngine.noteOn(voiceKey, Music.midiFor(baseMidi, r.semi, octave));
-    if (evTimeStamp != null) {
-      // Event timestamp -> sound scheduled. Old browsers used epoch ms.
-      const now = evTimeStamp > 1e12 ? Date.now() : performance.now();
-      const d = now - evTimeStamp;
+    entry.swara = r.swara;
+    return Music.midiFor(baseMidi, r.semi, entry.octave);
+  }
+  /** Audio only: call first, before any other side effect. */
+  function sound(entry) {
+    const midi = midiOf(entry);
+    if (midi == null) return false;
+    AudioEngine.noteOn(entry.voiceKey, midi);
+    entry.played = true; entry.midi = midi;
+    return true;
+  }
+  function afterSound(entry, evT) {
+    Feedback.note();
+    if (evT != null) {
+      const now = evT > 1e12 ? Date.now() : performance.now();
+      const d = now - evT;
       if (d >= 0 && d < 1000) UI.recordLatency(d);
     }
-    if (x != null) UI.ripple(x, y, r.swara + (octave > 0 ? '↑' : octave < 0 ? '↓' : ''));
-    return r;
+    const label = entry.swara + (entry.octave > 0 ? '↑' : entry.octave < 0 ? '↓' : '');
+    UI.ripple(entry.x, entry.y, label);
+    lastText = `${entry.finger} -> ${label} (${entry.half}, d=${entry.dist.toFixed(0)}px)`;
+    Log.log('note', { id: entry.id, x: Math.round(entry.x), y: Math.round(entry.y), rx: entry.rx, ry: entry.ry,
+      finger: entry.finger, dist: Math.round(entry.dist), confidence: +entry.confidence.toFixed(2), half: entry.half,
+      swara: entry.swara, octave: entry.octave, gesture: entry.gesture || 'tap' });
   }
 
-  // ---- Step 1 provisional mapping: left half = Sa, right half = Pa. ----
-  // (Not a grid: step 2 replaces this with finger inference.)
-  let strikeCount = 0;
+  // ---- touch handlers ---------------------------------------------------------
   function onDown(points) {
-    if (!started) return;
+    if (phase === 'begin') return;
     AudioEngine.ensureRunning();
+    if (phase === 'calibrate') return Calib.down(points);
+    const res = Inference.classify(model, points, [...held.values()], infOpts());
+    model = res.model;
+    const immediate = CONFIG.gestures.octaveMode === 'immediate-then-shift';
+    const sounded = [];
+    // 1) audio first for every finger in the batch
+    for (let i = 0; i < points.length; i++) {
+      const p = points[i], r = res.results[i];
+      if (r.kind === 'finger') {
+        const fi = Inference.FINGERS.indexOf(r.finger);
+        const entry = {
+          id: p.id, kind: 'finger', half: r.half, finger: r.finger, slot: CONFIG.layout.halves[r.half][fi],
+          voiceKey: 'f:' + r.finger, tracker: Gestures.start(p), octave: 0, played: false, bend: 0,
+          dist: r.dist, confidence: r.confidence, x: p.x, y: p.y, rx: p.rx, ry: p.ry, t: p.t,
+        };
+        held.set(p.id, entry);
+        if (immediate) { if (sound(entry)) sounded.push(entry); }
+        else entry.timer = setTimeout(() => { if (!entry.played && held.get(p.id) === entry && sound(entry)) afterSound(entry, null); }, CONFIG.gestures.swipeWindowMs);
+      } else if (r.kind === 'thumb') {
+        held.set(p.id, { id: p.id, kind: 'thumb', half: r.half, finger: 'thumb', dist: r.dist });
+      } else {
+        held.set(p.id, { id: p.id, kind: 'unknown' });
+      }
+    }
+    // 2) everything else
+    for (const e of sounded) afterSound(e, e.t);
+    for (let i = 0; i < points.length; i++) {
+      const r = res.results[i], p = points[i];
+      if (r.kind === 'unknown') {
+        unknownCount++; Feedback.edge();
+        lastText = `unknown touch (nearest zone ${isFinite(r.dist) ? r.dist.toFixed(0) : '∞'}px > ${model.maxDist.toFixed(0)}px)`;
+        Log.log('unknown', { id: p.id, x: Math.round(p.x), y: Math.round(p.y), rx: p.rx, ry: p.ry, dist: isFinite(r.dist) ? Math.round(r.dist) : null, half: r.half });
+      } else if (r.kind === 'thumb') {
+        Log.log('thumb', { id: p.id, x: Math.round(p.x), y: Math.round(p.y), rx: p.rx, ry: p.ry, dist: Math.round(r.dist), half: r.half });
+      }
+    }
+    if (res.halfChanged) { Feedback.halfChanged(res.half); Log.log('half', { half: res.half }); }
+  }
+
+  function onMove(points) {
+    if (phase === 'calibrate') return Calib.move(points);
+    if (phase !== 'play') return;
+    const go = gestOpts();
     for (const p of points) {
-      const half = halfAt(p.x);
-      const slot = CONFIG.layout.halves[half][0];
-      // Step 1 has no finger identity yet, so every strike gets its own voice
-      // (touch identifiers are reused by Android). Step 2 keys voices by finger.
-      play('s' + (strikeCount++), slot, 0, p.t, p.x, p.y);
+      const e = held.get(p.id);
+      if (!e || e.kind !== 'finger') continue;
+      const { tracker, events } = Gestures.update(e.tracker, p, go);
+      e.tracker = tracker;
+      for (const ev of events) {
+        if (ev.type === 'octave') {
+          e.octave = ev.octave; e.gesture = ev.octave > 0 ? 'swipe-up' : 'swipe-down';
+          if (e.played) {
+            const midi = midiOf(e);
+            if (midi != null) AudioEngine.shift(e.voiceKey, midi, CONFIG.gestures.crossfadeMs);
+            e.midi = midi;
+            UI.ripple(e.x, e.y, e.swara + (e.octave > 0 ? '↑' : '↓'));
+            lastText = `${e.finger} -> ${e.swara}${e.octave > 0 ? '↑' : '↓'} (${e.gesture}, ${e.half})`;
+            Log.log('octave', { id: e.id, finger: e.finger, swara: e.swara, octave: e.octave, half: e.half, gesture: e.gesture });
+          } else {
+            clearTimeout(e.timer);
+            e.x = p.x; e.y = p.y;
+            if (sound(e)) afterSound(e, null);
+          }
+        } else if (ev.type === 'settle') {
+          if (!e.played) { clearTimeout(e.timer); if (sound(e)) afterSound(e, null); }
+        } else if (ev.type === 'bend') {
+          AudioEngine.setBend(e.voiceKey, ev.semitones);
+          const lastLogged = e.loggedBend || 0;
+          e.bend = ev.semitones;
+          if (Math.abs(ev.semitones - lastLogged) >= 0.1) {
+            e.loggedBend = ev.semitones;
+            Log.log('bend', { id: e.id, finger: e.finger, swara: e.swara, octave: e.octave, half: e.half, bend: +ev.semitones.toFixed(2) });
+          }
+        }
+      }
     }
   }
 
-  // Desktop simulation: A S D F = lower half fingers, J K L ; = upper half.
+  function onUp(points) {
+    if (phase === 'calibrate') return Calib.up(points);
+    for (const p of points) {
+      const e = held.get(p.id);
+      held.delete(p.id);
+      if (!e) continue;
+      if (e.kind === 'finger' && !e.played) { clearTimeout(e.timer); if (sound(e)) afterSound(e, null); }
+      if (e.kind === 'finger') Log.log('up', { id: e.id, finger: e.finger, swara: e.swara, x: Math.round(p.x), y: Math.round(p.y), bend: e.bend ? +e.bend.toFixed(2) : 0 });
+    }
+  }
+
+  // ---- calibration ("hand print") ---------------------------------------------
+  const Calib = {
+    pts: new Map(), anchor: new Map(), maxCount: 0, failed: false, holdTimer: null, stallTimer: null,
+    begin() {
+      phase = 'calibrate';
+      for (const [, e] of held) if (e.timer) clearTimeout(e.timer);
+      held.clear();
+      this.pts.clear(); this.anchor.clear(); this.maxCount = 0; this.failed = false; this.clearTimers();
+      UI.showCalib('Rest all five fingers on the screen, relaxed, and hold still.', '');
+      Log.log('calibration-start', {});
+    },
+    clearTimers() { clearTimeout(this.holdTimer); clearTimeout(this.stallTimer); this.holdTimer = this.stallTimer = null; },
+    down(points) {
+      if (this.failed && this.pts.size === 0) this.failed = false;
+      for (const p of points) {
+        this.pts.set(p.id, p); this.anchor.set(p.id, p);
+        if (this.pts.size <= 5 && !this.failed) Feedback.registered(this.pts.size - 1);
+      }
+      this.maxCount = Math.max(this.maxCount, this.pts.size);
+      this.arm();
+    },
+    move(points) {
+      for (const p of points) if (this.pts.has(p.id)) this.pts.set(p.id, p);
+      if (this.pts.size === 5 && !this.failed) {
+        let moved = false;
+        for (const [id, p] of this.pts) { const a = this.anchor.get(id); if (Math.hypot(p.x - a.x, p.y - a.y) > CONFIG.inference.calibrationStillPx) moved = true; }
+        if (moved) { for (const [id, p] of this.pts) this.anchor.set(id, p); this.arm(); }
+      }
+    },
+    up(points) {
+      for (const p of points) { this.pts.delete(p.id); this.anchor.delete(p.id); }
+      if (this.pts.size === 0) {
+        this.clearTimers();
+        if (!this.failed && this.maxCount > 0) this.fail(this.maxCount < 5 ? 'too-few' : this.maxCount > 5 ? 'too-many' : 'lifted', this.maxCount);
+        this.maxCount = 0; this.failed = false;
+      } else this.arm();
+    },
+    arm() {
+      this.clearTimers();
+      if (this.failed) return;
+      const n = this.pts.size;
+      UI.showCalib('Rest all five fingers on the screen, relaxed, and hold still.', n ? `${Math.min(n, 5)} of 5` : '');
+      if (n === 5) this.holdTimer = setTimeout(() => this.attempt(), CONFIG.inference.calibrationHoldMs);
+      else if (n > 5) this.fail('too-many', n);
+      else if (n > 0) this.stallTimer = setTimeout(() => this.fail('too-few', n), CONFIG.inference.calibrationStallMs);
+    },
+    attempt() {
+      const res = Inference.calibrate([...this.pts.values()], infOpts());
+      if (!res.ok) return this.fail(res.reason, res.count);
+      this.success(res.shape);
+    },
+    fail(reason, count) {
+      this.clearTimers();
+      this.failed = true;
+      Feedback.calibFail();
+      const msg = {
+        'too-few': `I felt ${count} finger${count === 1 ? '' : 's'}. Rest all five, thumb included, and hold still.`,
+        'too-many': 'More than five touches. Keep your palm off the screen, then try again.',
+        'lifted': 'Keep all five down for a moment. Lift your hand and try again.',
+        'too-close': 'Fingers are bunched together. Let them rest a little apart and try again.',
+        'too-wide': 'Your fingers are spread wider than half the screen. Curl them in a little, relaxed, and try again.',
+      }[reason] || 'Lift your hand and try again.';
+      UI.showCalib(msg, 'lift your hand to retry');
+      Log.log('calibration-fail', { reason, count });
+    },
+    success(s) {
+      this.clearTimers();
+      shape = s;
+      if (s.handedness !== CONFIG.layout.handedness) { CONFIG.layout.handedness = s.handedness; UI.syncMenu(); saveSettings(); }
+      store.set(SHAPE_KEY, { shape: s, w: innerWidth, h: innerHeight });
+      rebuildModel();
+      // Fingers still resting from calibration are ignored until lifted.
+      for (const id of this.pts.keys()) held.set(id, { id, kind: 'calib' });
+      phase = 'play';
+      Feedback.calibOk();
+      UI.showCalib('', '');
+      Log.log('calibration-ok', { shape: {
+        handedness: s.handedness, spacing: Math.round(s.spacing), span: Math.round(s.span), fingerRadius: s.fingerRadius, thumbBy: s.thumbBy,
+        offsets: Object.fromEntries(Object.entries(s.offsets).map(([k, v]) => [k, { x: Math.round(v.x), y: Math.round(v.y) }])),
+        thumbOffset: { x: Math.round(s.thumbOffset.x), y: Math.round(s.thumbOffset.y) } } });
+    },
+  };
+
+  // ---- desktop simulation ------------------------------------------------------
   const KEYMAP = { KeyA: ['lower', 0], KeyS: ['lower', 1], KeyD: ['lower', 2], KeyF: ['lower', 3],
                    KeyJ: ['upper', 0], KeyK: ['upper', 1], KeyL: ['upper', 2], Semicolon: ['upper', 3] };
   function onKey(ev) {
     const m = KEYMAP[ev.code];
     if (!m) return;
-    if (!started) { begin(); }
     ev.preventDefault();
+    if (phase === 'begin') begin();
+    if (phase !== 'play') return;
     AudioEngine.ensureRunning();
     const [half, i] = m;
-    const octave = ev.shiftKey ? 1 : (ev.ctrlKey ? -1 : 0);
-    const cx = (halfAt(innerWidth * 0.25) === half ? 0.25 : 0.75) * innerWidth;
-    play('k:' + half + i, CONFIG.layout.halves[half][i], octave, ev.timeStamp, cx + (i - 1.5) * 60, innerHeight * 0.55);
+    const finger = Inference.FINGERS[i];
+    const z = model.halves[half].zones[finger];
+    const prevHalf = model.currentHalf;
+    model.currentHalf = half;
+    const entry = { id: 'k:' + ev.code, kind: 'finger', half, finger, slot: CONFIG.layout.halves[half][i], voiceKey: 'f:' + finger,
+      octave: ev.shiftKey ? 1 : (ev.ctrlKey ? -1 : 0), dist: 0, confidence: 1, x: z.x, y: z.y, rx: 0, ry: 0, gesture: 'key' };
+    if (sound(entry)) afterSound(entry, ev.timeStamp);
+    if (prevHalf && prevHalf !== half) Feedback.halfChanged(half);
   }
 
   function playArohanam() {
-    // Test aid only (uses scheduled times, not the live trigger path).
-    Music.SLOTS.forEach((s, i) => setTimeout(() => play('scale', s, 0, null), i * 320));
+    // Test aid only: uses timers, not the live trigger path.
+    Music.SLOTS.forEach((s, i) => setTimeout(() => {
+      const e = { slot: s, octave: 0, voiceKey: 'scale' };
+      sound(e);
+    }, i * 320));
   }
 
-  function setRaga(k) { CONFIG.music.raga = k; recompute(); }
-  function setTonic(t) { CONFIG.music.tonic = t; recompute(); }
+  // ---- settings ---------------------------------------------------------------
+  function saveSettings() {
+    const o = {};
+    for (const k of PERSISTED) o[k] = getPath(k);
+    store.set(SETTINGS_KEY, o);
+  }
+  function loadSettings() {
+    const o = store.get(SETTINGS_KEY);
+    if (!o) return;
+    for (const k of PERSISTED) if (k in o) setPath(k, o[k]);
+  }
+  function applySetting(key) {
+    if (key.startsWith('music.')) {
+      recompute();
+      if (CONFIG.drone.enabled && phase !== 'begin') AudioEngine.droneStart(baseMidi);
+    } else if (key === 'audio.masterVolume') AudioEngine.setVolume(CONFIG.audio.masterVolume);
+    else if (key === 'drone.enabled') { if (phase !== 'begin') { if (CONFIG.drone.enabled) AudioEngine.droneStart(baseMidi); else AudioEngine.droneStop(); } }
+    else if (key === 'drone.volume') AudioEngine.droneVolume(CONFIG.drone.volume);
+    else if (key === 'feedback.cueVolume') AudioEngine.setCueVolume(CONFIG.feedback.cueVolume);
+    else if (key === 'layout.handedness') {
+      if (shape && shape.handedness !== CONFIG.layout.handedness) { shape = Inference.mirrorShape(shape); store.set(SHAPE_KEY, { shape, w: innerWidth, h: innerHeight }); }
+      rebuildModel();
+    } else if (key.startsWith('ui.')) UI.applyDisplay();
+    else if (key === 'logging.persist') Log.setPersist(CONFIG.logging.persist);
+    saveSettings();
+    Log.log('setting', { key, value: getPath(key) });
+  }
 
+  // ---- lifecycle -----------------------------------------------------------------
   function begin() {
-    if (started) return;
+    if (phase !== 'begin') return;
     AudioEngine.unlock();          // synchronously inside the gesture
-    started = true;
     document.getElementById('begin').hidden = true;
+    store.set(SEEN_KEY, true);
+    Feedback.keepAwake();
+    if (CONFIG.drone.enabled) AudioEngine.droneStart(baseMidi);
+    Log.log('session-start', { touch: isTouchDevice, w: innerWidth, h: innerHeight, octaveMode: CONFIG.gestures.octaveMode });
+    if (shape) { rebuildModel(); phase = 'play'; }
+    else if (isTouchDevice) Calib.begin();
+    else { shape = CONFIG.defaultShape; rebuildModel(); phase = 'play'; }
+  }
+
+  function recalibrate() {
+    if (phase === 'begin') return;
+    if (!isTouchDevice) return;
+    Calib.begin();
+  }
+
+  function fullscreen() {
+    const el = document.documentElement;
+    const req = el.requestFullscreen || el.webkitRequestFullscreen;
+    if (req) {
+      Promise.resolve(req.call(el)).then(() => {
+        if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => {});
+      }).catch(() => {});
+    } else alert('Full screen is not available here. On iPhone: Share → Add to Home Screen, then open it from the home screen.');
+  }
+
+  function exportLog() {
+    Log.exportJSON({
+      settings: Object.fromEntries(PERSISTED.map(k => [k, getPath(k)])),
+      screen: { w: innerWidth, h: innerHeight, dpr: window.devicePixelRatio || 1 },
+      hand: shape ? { handedness: shape.handedness, spacing: shape.spacing, span: shape.span, fingerRadius: shape.fingerRadius, offsets: shape.offsets, thumbOffset: shape.thumbOffset } : null,
+    });
+  }
+  function clearData() {
+    Log.clear();
+    store.del(SHAPE_KEY);
   }
 
   function boot() {
+    loadSettings();
+    Log.init();
     AudioEngine.init();
     const r = recompute();
     UI.setLoadStatus(`ready (${r.rendered} pluck tones rendered in ${r.ms.toFixed(0)} ms)`);
     AudioEngine.loadSamples().then(n => { if (n) UI.setLoadStatus(`ready (${n} samples loaded)`); });
+    const saved = store.get(SHAPE_KEY);
+    if (saved && saved.shape && isTouchDevice) {
+      shape = saved.shape;
+      if (shape.handedness !== CONFIG.layout.handedness) shape = Inference.mirrorShape(shape);
+    }
+    if (!store.get(SEEN_KEY)) document.getElementById('dataNote').hidden = false;
     UI.init(App);
-    Input.attach(document.getElementById('stage'), { down: onDown, key: onKey });
+    Input.attach(document.getElementById('stage'), { down: onDown, move: onMove, up: onUp, key: onKey });
     const beginEl = document.getElementById('begin');
-    // touchend/click count as user activation on iOS; guard runs once.
     const go = e => { e.preventDefault(); begin(); };
     beginEl.addEventListener('touchend', go, { passive: false });
     beginEl.addEventListener('click', go);
-    document.addEventListener('visibilitychange', () => { if (!document.hidden && started) AudioEngine.ensureRunning(); });
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && phase !== 'begin') { AudioEngine.ensureRunning(); Feedback.keepAwake(); }
+    });
+    let lastW = innerWidth;
+    window.addEventListener('resize', () => { if (Math.abs(innerWidth - lastW) > 40) { lastW = innerWidth; rebuildModel(); } });
   }
 
-  return { boot, setRaga, setTonic, playArohanam };
+  function state() { return { phase, model, shape, held, unknown: unknownCount, last: lastText }; }
+
+  return { boot, applySetting, recalibrate, fullscreen, exportLog, clearData, playArohanam, state };
 })();
 
 App.boot();
