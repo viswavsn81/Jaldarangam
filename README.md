@@ -41,8 +41,8 @@ between the halves are safe. A faint gliding cue tells you the half changed.
    - A **soft falling tone** means try again: lift your hand and rest it again. The message on
      screen says why (too few fingers, palm touching, wrong half, fingers bunched).
    - With *Thumb = jaru key* on, the thumb rests too (five touches).
-3. **Play.** Tap with any finger. Mandolin notes ring on after you lift; flute notes sound
-   while your finger stays down.
+3. **Play.** Tap with any finger. Mandolin notes ring on after you lift; flute and violin notes
+   sound while your finger stays down.
 4. **Octave.** Right after a finger lands, flick it **up** (away from you) for one octave up,
    or **down** (toward you) for one octave down.
 5. **Sliding a finger: jaru and fast phrases.** Slide a finger sideways: **right = up one
@@ -82,8 +82,14 @@ keep playing.
   (University of Iowa MIS, free to use; see `samples/flute/PROVENANCE.md`).
   - The note sustains while your finger is down and fades in 50 ms when you lift, as on the
     hardware.
-  - Only the ~20 notes the current raga and tonic need are downloaded. The gear menu shows
-    progress.
+- **Violin:** bowed (arco, mf) recordings from the same University of Iowa library, G3–B6
+  (see `samples/violin/PROVENANCE.md`).
+  - Each note has a sustain loop, so it plays for as long as your finger is down, and fades
+    in 120 ms when you lift.
+  - Each note is retuned by its measured intonation (the player was up to half a semitone
+    off on a few notes).
+- For flute and violin, only the ~20 notes the current raga and tonic need are downloaded.
+  The gear menu shows progress.
 
 ## Learn a song
 Gear → **Learn a song** → pick a song → **Start lesson**.
@@ -130,10 +136,13 @@ Gear → **Learn a song** → pick a song → **Start lesson**.
 - **Calm:**
   - *Water surface* (on): the screen is dark water; every touch makes ripples, and slides
     leave a wake.
-  - *Breathing guide* (off): a warm amber light with a bright rim. It grows and brightens as
-    you breathe in, and shrinks and dims as you breathe out.
+  - *Breathing guide* (off): the whole screen's colour comes in, a warm amber, as you
+    breathe in, and goes out as you breathe out.
   - *Breathing speed*: 3–12 breaths per minute (default 6).
-  - *Show "breathe in / out"* (on): the words in the middle of the light.
+  - *Breathing colour strength*: 20–100% (default 70%).
+  - *Show "breathe in / out"* (on): the words in the middle of the screen.
+  - *Sharp water* (on): the water is drawn at the screen's full sharpness. Turn it off for
+    the lighter, softer surface (see DESIGN.md for the cost of each).
 - **Display:**
   - *Eyes-free* (default): dark, a faint line between the halves.
   - *Visual*: soft ripples labelled with the swara; ⌒ marks a jaru.
@@ -187,6 +196,8 @@ steps and hysteresis, pitch bend, and the raga stepping used by jaru. The logic 
   `tools/prepare_flute.py <path to jaladarangam_hw_proto>` regenerates
   `samples/flute/manifest.json`, which holds each note's pitch, onset and a loudness match.
   The source levels vary by more than 10×, so this is applied at playback.
+- `samples/violin/`: made by `tools/prepare_violin.py <folder with the Iowa .aif files>`
+  (split, pitch check, sustain loop, loudness match; see its PROVENANCE.md).
 - `samples/mandolin/manifest.json`: empty, so the synth is used. List real recordings there
   (`{ "file": "Cs4.wav", "midi": 61 }`) to replace it; each note is pitch-shifted from the
   nearest sample.

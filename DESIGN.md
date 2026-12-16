@@ -35,6 +35,11 @@ hand never searches the layout.
    - **Learn a song**: lessons with finger directions. Two songs are built in, and you can
      paste notation for more.
    - **Breathing guide** made clearly visible (warm amber light, rim, words).
+10. v0.5:
+   - **Sharp water**: WebGL2 shading at the screen's resolution, with a finer simulation
+     grid. The cost is measured below.
+   - **Breathing** is now a whole-screen colour that comes in and goes out (no disc).
+   - **Violin** samples (University of Iowa MIS) with sustain loops.
 
 ## Code structure
 `index.html` holds every section in order: CONFIG → MUSIC → SONGS → INFERENCE → GESTURES → AUDIO →
@@ -262,6 +267,16 @@ awaits. Other details:
     - Envelope `sustained`: the note plays while the finger is down and fades in 50 ms on
       lift, as on the hardware.
     - The samples are not looped, so a held note ends with the recording (~3–4 s).
+  - **Violin:** 41 University of Iowa MIS notes (2012 set, arco mf, G3–B6, MIDI 55–95) in
+    `samples/violin/`, made by `tools/prepare_violin.py` (see `samples/violin/PROVENANCE.md`):
+    - Split at digital silence, onset at the bow attack.
+    - The pitch is checked and the offset stored as `cents`. G#4 is +51 cents and most notes
+      are within ±30. The engine multiplies `playbackRate` by 2^(−cents/1200).
+    - Slow bow swells are evened out, then a loop (`loopStart`/`loopEnd`, 0.45–~2.6 s) is
+      baked in with a 120 ms equal-power crossfade.
+    - The engine sets `src.loop`, so a held finger sustains indefinitely (`endsAt = ∞`, so
+      jaru can always glide it). The release is a 120 ms fade.
+    - An octave flick of a long-held note re-enters the new sample inside its loop.
 - **Lazy loading:** only the files nearest the current raga's playable notes are fetched
   (about 20, 4 at a time), on instrument, raga or tonic change. Each note uses the nearest
   sample, pitch-shifted by `playbackRate`. Until the samples arrive the synth plays, so
@@ -430,22 +445,60 @@ gamakaProfile: {
   (−6…+5 semitones). Loaded on first use; the synth drone is the fallback.
 
 ### Water surface and breathing guide (`Surface`)
-- **Simulation:** a damped wave equation on a coarse grid (~170 cells across, damping
-  0.984).
-  - Rendering: drawn into a canvas of that size, which the browser scales up smoothly.
-  - Shading: from the height gradient, lit from the top-left; dark teal water, pale
-    highlights.
-- **Touches:** a touch drops a cosine bump; a slide drops small ones every 1.5 cells, which
-  leaves a wake. Drops happen after the note is triggered, so they add no latency.
-- **Cost:** runs only while waves have energy or the breathing guide is on. Each frame is
-  ~25k cells of arithmetic.
-- **Breathing:** a radial light under the water.
-  - Colour: warm amber, up to about +120 red. The v0.3 teal (+26/+52/+62) was too dim to see
-    on a phone.
-  - It has a brighter rim, so its edge reads even at the small end.
-  - Size 0.20→0.75 and brightness follow 0.5 − 0.5·cos(2π·phase).
+- **Simulation (CPU):** a damped wave equation on a grid.
+  - v0.5 (*Sharp water*, default): ~260 cells across the long side (262×122 on an iPhone in
+    landscape, 32k cells).
+  - v0.3–0.4, and *Sharp water* off: ~170 cells (172×81, 14k cells).
+  - The finer grid steps more often (every ~11 ms instead of every frame) with damping
+    0.984^(step/16.7 ms). Ripples therefore cross the glass at the same speed and fade in the
+    same time. Steps come from an accumulator, so 30, 60 and 120 Hz screens all look the
+    same.
+- **Rendering:**
+  - v0.5: a WebGL2 shader lights every screen pixel (device pixel ratio capped at 2:
+    1704×786 on an iPhone).
+    - Each frame the CPU sends the slopes (right − left, down − up) as a small RG16F
+      texture. Half floats filter linearly on every WebGL2 device. The slopes are written
+      inside the last simulation step of the frame, while the neighbours are already loaded.
+    - The shader samples them with a cubic B-spline (four bilinear taps), so rings are round
+      and smooth instead of square-ish and blocky.
+    - Lighting: same as before (top-left light, pale highlights, faint teal on the far side
+      of a crest), plus a small glint on the steepest crests and ±½ LSB noise against
+      banding.
+  - v0.3–0.4, and fallback without WebGL2: each cell is shaded on the CPU into a canvas of
+    the grid's size, and the browser scales it up (hence the blur).
+- **Touches:** a touch drops a cosine bump (radius 1.45% of the long side). A slide drops
+  small ones as it moves, which leaves a wake. Drops happen after the note is triggered, so
+  they add no latency.
+- **Breathing:** the whole screen's colour comes in and goes out.
+  - It is one uniform tint added to the water: amber (150, 96, 34) × strength (default 0.7)
+    × 0.5 − 0.5·cos(2π·phase).
+  - It replaces v0.4's growing disc with a rim, which players disliked.
+  - With calm water the tint alone is redrawn at most 30 times a second.
   - "breathe in" / "breathe out" is drawn in the middle (optional). The phase advances at the chosen breaths/min (default 6, a common
   slow-breathing rate), so changing speed never jumps.
+- **Cost.** Nothing runs while the water is still and the breathing guide is off.
+  - Measured in headless Chromium on a 2.3 GHz Xeon, iPhone landscape viewport (852×393,
+    dpr 3), with continuous ripples. Script: `tools/perf_water.cjs` (Playwright; it uses the timing
+    the Surface module keeps).
+
+    | | v0.4 (CPU paint, 172×81) | v0.5 (WebGL2, 262×122) |
+    |---|---|---|
+    | JS per frame (sim + paint) | 0.37 ms | 0.08 ms upload + 0.30 ms per sim step (~1.5 steps a frame) |
+    | JS per second at 60 fps | ~22 ms (2.2% of a core) | ~32 ms (3.2% of a core) |
+    | Same, CPU slowed 4× | ~95 ms (9.5%) | ~125 ms (12.5%) |
+    | Pixels shaded per frame | 14k (CPU) + browser upscale | 1.34 M (GPU) |
+
+  - The GPU cost can't be measured here: the container's GPU is software (SwiftShader), which
+    needs 27 ms a frame on four CPU cores.
+    - Estimate for a phone GPU: per frame, 1.34 M pixels × 4 texture taps and ~80
+      arithmetic operations. That is about 0.1 GFLOP and 5 M texel reads, around 1–3% of a
+      recent iPhone GPU at 60 fps.
+    - The old path also used the GPU to scale its small canvas to the full 2556×1179 screen
+      every frame.
+  - On the device: Debug overlay → `water` shows the renderer, grid, canvas size, JS
+    ms/frame, % of one core and fps, measured over the last 2 s.
+  - If a phone runs warm, *Sharp water* off uses dpr 1 and the 170-cell grid on the same
+    shader.
 - **Calm-study note:** the breathing guide is optional and off by default. Whether a visual
   pacer changes the calming effect of playing is itself a study variable; log
   `ui.breathing` and `ui.breathsPerMin` with each session.
