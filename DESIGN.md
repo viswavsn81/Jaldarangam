@@ -21,6 +21,10 @@ hand never searches the layout.
      *pitch bend*.
    - **Instruments**: mandolin synth, plus the alto-flute samples from the hardware
      prototype.
+7. **v0.1.0** released (frozen copy in `releases/v0.1.0/`). Then v0.2:
+   - Half chosen by where the touch lands (fixes Sa Ri Ga Ma on fast moves to the top).
+   - Slide phrases (runs plucked, held-then-slid = jaru).
+   - iPhone haptic changes and the *Test vibration* button.
 
 ## Code structure
 `index.html` holds every section in order: CONFIG → MUSIC → INFERENCE → GESTURES → AUDIO →
@@ -88,16 +92,28 @@ the screen height.
 
 ### 3. Classifying touches
 For each `touchstart` batch:
-1. **Choose the half.**
-   - If any finger or the thumb is already held, the hand is in that half (**locked**). One
-     hand can't be in two places, and a resting thumb pins it.
-   - Else, for ≥ 3 fresh touches (a hand landing), fit the whole shape to each half with
-     one translation (`fitChord`) and pick the better half.
-   - Else, pick the half whose zones are nearest.
-   - **Hysteresis:** switching away from the current half needs a 25% better fit.
-2. **Thumb** (only if the half has a calibrated thumb zone): a touch with clearly
-   thumb-sized contact near the thumb zone, or nearer the thumb zone than any finger zone.
-   It plays nothing; it is the jaru key (below).
+1. **Thumb first** (only halves with a calibrated thumb zone): a touch with clearly
+   thumb-sized contact near a thumb zone, or nearer a thumb zone than any finger zone of
+   **either** half. The current half is preferred. Checking the thumb before the screen side
+   matters because a top-half hand's thumb can rest below the middle line. The thumb plays
+   nothing; it is the jaru key (below).
+2. **Choose each touch's half: by where it lands.**
+   - A touch farther than a thin band (0.3 × spacing, ≥ 16 px) from the middle line belongs
+     to the screen half it is in, whatever is held.
+   - *v0.1.0 bug:* there, a finger still resting locked the whole hand to its half. In fast
+     playing the previous finger lifts a moment after the next lands, so a top-half touch
+     was read as a bottom finger (Sa Ri Ga Ma instead of Pa Da Ni Sa'), or dropped. Each
+     wrong read also dragged the bottom zones upward, making the next one likelier.
+   - Only touches inside the band use the hand's context:
+     - a resting finger/thumb keeps the hand in its half (**lock**);
+     - else, for ≥ 3 fresh touches (a hand landing), fit the whole shape to each half with
+       one translation (`fitChord`);
+     - else, the nearer zones, with hysteresis (switching away from the current half needs a
+       25% better fit).
+   - One batch may hold touches of both halves. Each half is assigned separately, and a
+     finger held in one half does not block the same finger in the other.
+   - Drift correction can never carry a half's finger zones across the middle line
+     (`keepOnSide`).
 3. **Fingers:** an order-preserving assignment (dynamic programming) of touches to the
    fingers not already held. Touches sorted along the hand map to fingers in index→little
    order, minimizing total distance. A touch farther than `maxDist` from every zone stays
@@ -141,7 +157,10 @@ by finger, so re-striking a finger replaces only that finger's note.
 | `crossfadeMs` | 30 | Octave crossfade |
 | `jaruStepFactor` / `jaruMinStepPx` | 0.5 / 24 | Slide distance per jaru step: 0.5 × finger spacing, at least 24 px |
 | `jaruHysteresis` | 0.15 | Fraction of a step: enter at 0.85 step, leave below 0.7 |
-| `jaruMaxSteps` | 3 | Furthest slide, in swaras |
+| `jaruMaxSteps` | 7 | Furthest slide, in swaras (an octave) |
+| `runGapMs` | 400 | A slide step this soon after the previous note is part of a run (plucked) |
+| `minGlideMs` / `slidePluckVelocity` | 25 / 0.75 | Fastest glide; softness of run re-plucks |
+| `dividerBandFactor` / `dividerBandMinPx` | 0.3 / 16 | Band around the middle line where the hand's context decides the half |
 | `jaruGlideMs` | 200 | Glide time (slide and thumb), as on the hardware |
 | `gamakamRange` / `gamakamPxPerSemitone` | 2 / 28 | Pitch-bend range and sensitivity |
 | `oneEuro` | minCutoff 1.5, beta 0.02 | Bend smoothing |
@@ -154,17 +173,31 @@ by finger, so re-striking a finger replaces only that finger's note.
     it sounds like the same string re-tuned, not a second pluck.
   - `wait-for-gesture`: silent until a swipe, the end of the 250 ms window, or lift. This
     trades latency for a single clean note; compare by feel.
-- **Slide jaru:** while a finger is held, horizontal movement (|dx| ≥ |dy|) glides its
-  note to a neighbouring **raga swara**.
+- **Slide jaru and slide phrases:** while a finger is held, horizontal movement (|dx| ≥ |dy|
+  to start) moves its note to a neighbouring **raga swara**. Once a slide has begun it
+  follows only the sideways position, so a fast run that wanders up or down keeps going.
   - Right = up one swara, left = down one swara: Ri + right → Ga, Ni + left → Da. For a left
     hand it is mirrored (toward the little finger = up).
-  - Each step is 0.5 × finger spacing (≥ 24 px), with hysteresis so a wobble at the boundary
-    does not flutter. Up to 3 steps; sliding back returns.
+  - Each step is 0.5 × finger spacing (≥ 24 px; adjustable), with hysteresis so a wobble at
+    the boundary does not flutter. Up to 7 steps (an octave) each way; sliding back returns.
+  - **Run or jaru?** (`Gestures.slideArticulation`, setting *Sliding a finger*.) Each step
+    carries `stepMs`, the time since the previous note began (touch-down or previous step).
+    - `stepMs < runGapMs` (400 ms): the step is part of a **run**, and a plucked instrument
+      re-plucks it (velocity 0.75), so P D P M G R from one slide speaks every swara, as on
+      a GeoShred-style surface but always snapped to the raga.
+    - Longer (a held note, then a slide): a **jaru** glide.
+    - Speed alone can't separate the two, since a jaru is a quick slide too. The musical
+      difference is whether the note was held first.
+    - Sustained instruments always glide (legato).
+    - Glide time = clamp(0.5 × stepMs, 25 ms, `jaruGlideMs`), so fast legato keeps up with
+      the finger. A new glide starts from the current pitch (`cancelAndHoldAtTime`).
+    - Tuned in a browser simulation only: a fast phrase by hand is ~170–240 ms per step, and
+      a change of direction needs ~1.5 steps of travel because of the hysteresis.
   - Steps follow the raga (`Music.stepSwara`), so Mohanam's Ga + right is Pa, and Sa' + right
     continues into the next octave.
   - A slide started before the octave window closes blocks the octave flick, so a sideways
     slide never changes octave.
-  - The glide is an exponential `playbackRate` ramp (200 ms) on the existing voice: no new
+  - A jaru glide is an exponential `playbackRate` ramp on the existing voice: no new
     pluck.
 - **Thumb jaru** (on by default; mirrors the hardware prototype's gamakam key):
   - While the thumb rests, a finger press does not pluck. Instead the most recently played
@@ -184,11 +217,16 @@ by finger, so re-striking a finger replaces only that finger's note.
   - Ticks are at least 30 ms apart.
   - Output:
     - Android: `navigator.vibrate`.
-    - iPhone: the switch-control trick. A hidden `<input type=checkbox switch>` is toggled
-      through its label, and iOS 18+ plays its light haptic (**to verify** that it fires from
-      a `touchmove` handler).
-    - Optional soft click tone (2.4 kHz; 1.5 kHz on markers): on by default where neither
-      haptic works (iPad, desktop).
+    - iPhone: the switch-control trick. An off-screen `<input type=checkbox switch>` stays
+      on the page and is toggled through its label, and iOS 18+ plays its light haptic.
+      - **Did not fire in the first iPhone test.** The likely cause is that iOS plays it
+        only with user activation (a tap/`touchend`), which `touchmove` lacks (**to
+        verify**).
+      - v0.2 keeps the switch rendered (a `display:none` control may not buzz) and adds
+        **Test vibration**, which fires inside a real tap. If that buzzes but slides don't,
+        activation is the cause; if neither does, the iOS version doesn't support it.
+    - Soft click tone (2.4 kHz; 1.5 kHz on markers): on by default wherever there is no
+      Vibration API (iPhone, iPad, desktop).
 - **Pitch bend** (was "gamakam"; off by default): once the octave window has passed,
   vertical movement of the held finger bends the pitch, ±2 semitones at 28 px/semitone,
   smoothed with a one-euro filter and applied via `playbackRate`. The bend stays where it is
@@ -238,8 +276,8 @@ awaits. Other details:
 | Flute below G3 | Pitch-shifted from G3 | Only the recorded range is shipped |
 | Missing slots (Mohanam) | `repeat`: the slot plays the next raga note up (Ma → Pa, Ni → Sa'). `disable` available | "No wrong notes", and every finger always sounds |
 | Left-handed mode | Mirrors the finger order and the slide direction, so pitch always rises index → little | One mental model for both hands |
-| Voice per finger | Voice key = finger (not finger+half) | A finger is one string. Re-striking it, in either half, replaces its note |
-| Half lock | While any finger/thumb rests, the half can't change | One hand. Avoids flicker near the divider |
+| Voice per finger | Voice key = finger (not finger+half) | A finger is one string. Re-striking it, in either half, replaces its note, and the earlier touch lets go of it (so its lift can't stop the new note) |
+| Half choice | By screen side; the lock applies only near the middle line | The player's mental model is "top = Pa Da Ni Sa'". Fast moves between halves must not be locked out (v0.1.0 bug) |
 | Handedness | Auto-detected at calibration (thumb side) | Eyes-free, and nothing to set |
 | Swipe direction | "Up" = toward the top edge of the landscape screen (away from the player) | Natural with the device flat on a table |
 | Bend after lift | Kept | A plucked note decays where it was left |

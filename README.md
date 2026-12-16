@@ -18,8 +18,9 @@ The screen is split **top / bottom**:
 | **bottom half** (near you) | Sa | Ri | Ga | Ma | jaru key |
 | **top half** (far) | Pa | Da | Ni | Sa' | jaru key |
 
-Your hand plays one half at a time. Lift it and rest it on the other half to change. A faint
-gliding cue tells you the half changed.
+**Where a finger lands decides the half**: above the middle line is Pa Da Ni Sa', below is
+Sa Ri Ga Ma. This holds even while a finger of the other half is still lifting, so fast moves
+between the halves are safe. A faint gliding cue tells you the half changed.
 
 ## How to play (eyes-free)
 
@@ -38,12 +39,20 @@ gliding cue tells you the half changed.
    while your finger stays down.
 4. **Octave.** Right after a finger lands, flick it **up** (away from you) for one octave up,
    or **down** (toward you) for one octave down.
-5. **Jaru (glide).** Two ways, both without a new pluck:
-   - **Slide:** hold a note and slide that finger sideways. **Right = up one swara, left =
-     down one swara**. Ri finger + slide right → Ga (arohanam); Ni finger + slide left → Da
-     (avarohanam). Slide further for another step; slide back to return. (Left hand: mirrored,
-     toward the little finger = up.)
-   - **Thumb (like the hardware's gamakam key):** while a note rings, put your **thumb** down
+5. **Sliding a finger: jaru and fast phrases.** Slide a finger sideways: **right = up one
+   swara, left = down one swara**, always on the raga's swaras. (Left hand: mirrored, toward
+   the little finger = up.)
+   - **Hold, then slide = jaru:** hold Ri, then slide right → it glides into Ga. Hold Ni,
+     then slide left → glides into Da.
+   - **Touch and keep sliding = a phrase:** each swara you pass is plucked. From the Pa
+     finger, one continuous slide right, back, then left plays **P D P M G R**. A slide can
+     run a whole octave each way, and up/down wobble during a run is ignored.
+   - The rule: a swara reached within 0.4 s of the previous note is part of a run (plucked);
+     after a longer hold, it's a jaru (glide). Settings can make it always pluck or always
+     glide, and change how far to slide per swara.
+   - On the flute, slides are always smooth (legato), with shorter glides when fast.
+   - **Thumb jaru** is a second way to glide, below.
+   - **Thumb jaru (like the hardware's gamakam key):** while a note rings, put your **thumb** down
      and press another finger. The ringing note glides (200 ms) to that finger's swara, in
      whichever octave is nearest. Keep the thumb **off** the glass for normal plucks. This
      can be turned off in settings.
@@ -51,9 +60,10 @@ gliding cue tells you the half changed.
    crossing a fret. There is a stronger tick on **Sa and Pa**, like the marker dots on a
    fretboard. Slide jaru ticks at every raga swara; pitch bend ticks at every semitone.
    - **Android:** vibration.
-   - **iPhone (iOS 18+):** the system haptic.
-   - **iPad** (no vibration motor): a soft click sound instead. You can turn it on or off on
-     any device.
+   - **iPhone:** the system haptic, only if iOS allows it for web pages (see limitations).
+     Press **gear → Test vibration** to find out.
+   - **iPhone, iPad and computer:** a soft click sound, on by default because they have no
+     web vibration. You can turn either on or off on any device.
 7. **Pitch bend** (optional, off by default). Hold a finger, then slowly slide it up or down
    to bend the note by up to 2 semitones.
 
@@ -75,6 +85,8 @@ keep playing.
   Mohanam), tonic (default C#), volume, Sa-Pa drone and its volume.
 - **Playing:**
   - Thumb = jaru key (on/off) and jaru glide time.
+  - Sliding a finger: run = each note, hold then slide = jaru (default) / always pluck /
+    always glide; slide distance per swara.
   - Octave flick mode: *Play, then shift* sounds at once and re-tunes on a flick. *Wait for
     flick* waits up to 250 ms for the gesture.
   - Pitch bend, hand, and Mohanam gaps (the Ma/Ni fingers play the next swara, or stay
@@ -148,10 +160,15 @@ steps and hysteresis, pitch bend, and the raga stepping used by jaru. The logic 
 - **Flute notes last about 3–4 s** even when held; the recordings aren't looped, as on the
   hardware.
 - **One hand.** A two-hand tablet mode is a v1 idea.
-- **Haptics on Apple devices:** Safari has no Vibration API. On iPhone, virtual frets use
-  the haptic iOS 18+ plays when a switch control toggles (**to verify on device**; older iOS
-  has nothing). iPads have no haptic motor, so the fret click sound is the only option.
-  Calibration and note vibrations are Android only.
+- **Haptics on Apple devices:** Safari has no Vibration API. On iPhone, virtual frets try
+  the haptic iOS 18+ plays when a switch control toggles.
+  - **In the first iPhone test it did not fire.** iOS seems to give that haptic only for a
+    real tap, not in the middle of a slide.
+  - *Test vibration* in the menu checks whether this phone gives it at all.
+  - If web haptics are not available, real fret feel on iPhone would need a small native
+    app wrapper.
+  - iPads have no haptic motor, so the click sound is the only option.
+  - Calibration and note vibrations are Android only.
 - **iPhone silent switch** can mute web audio. Newer iOS versions may allow playback anyway
   (to verify).
 - **Latency readout:** Safari's touch timestamps can't be compared with the page clock, so the

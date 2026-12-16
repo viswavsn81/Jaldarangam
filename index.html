@@ -118,7 +118,9 @@ body.dim #gear { opacity: 0.15; font-size: 15px; }
     <button id="btnRecal">Recalibrate hand</button>
     <button id="btnFull">Fullscreen</button>
     <button id="btnScale">Play arohanam</button>
+    <button id="btnHaptic">Test vibration</button>
   </div>
+  <p class="note" id="hapticStatus"></p>
   <h3>Play data (stays on this device)</h3>
   <div>
     <button id="btnExport">Export session</button>
@@ -207,6 +209,8 @@ const CONFIG = {
     alpha: 0.2,                 // EMA: struck finger's zone moves toward the touch
     anchorAlpha: 0.1,           // the rest of the hand is nudged by this fraction
     halfSwitchMargin: 0.25,     // the other half must be 25% better to switch halves
+    dividerBandFactor: 0.3,     // touches farther than this x spacing from the middle line go by side alone
+    dividerBandMinPx: 16,
     chordMinTouches: 3,         // >= this many fresh touches in one event: snap the whole hand
     snapMaxShiftFactor: 2.5,    // max snap shift, x spacing
     snapShiftPenalty: 0.02,     // prefer smaller snaps when the fit is ambiguous
@@ -222,8 +226,13 @@ const CONFIG = {
     jaruGlideMs: 200,           // hardware prototype: JARU_GLIDE_SECONDS = 0.2
     jaruStepFactor: 0.5,        // sideways slide per swara step, x finger spacing
     jaruMinStepPx: 24,
-    jaruMaxSteps: 3,
+    jaruMaxSteps: 7,            // a slide can run a whole octave each way (phrases)
     jaruHysteresis: 0.15,       // fraction of a step
+    // Slide phrases (fast slides play each raga swara, like a run on a fretboard)
+    slideNotes: 'auto',         // 'auto': run = pluck each note, held then slid = jaru | 'glide' | 'pluck'
+    runGapMs: 400,              // a slide step within this long of the previous note is part of a run
+    minGlideMs: 25,             // fastest glide between two swaras
+    slidePluckVelocity: 0.75,   // re-plucks in a run are a little softer than a tap
     // Pitch bend: slow vertical slide of a held finger (off by default)
     gamakam: false,
     gamakamRange: 2,            // semitones
@@ -263,7 +272,7 @@ const CONFIG = {
     // raga swara; pitch bend: every semitone). Stronger at Sa and Pa, like the
     // marker dots on a fretboard.
     fretHaptic: true,       // vibration: Android, and iPhone on iOS 18+ (switch-control haptic)
-    fretClick: null,        // soft click sound; null = on only where vibration isn't available (iPad)
+    fretSound: null,        // soft click sound; null = on where there is no Vibration API (iPhone, iPad, desktop)
     fretHapticMs: 10,
     fretHapticStrongMs: 22,
     fretMinGapMs: 30,
@@ -434,6 +443,7 @@ const Inference = (() => {
     autoHandedness: true, handedness: 'right', expectThumb: true, thumbRadiusRatio: 1.4, thumbDistFactor: 1.3,
     minSpacingPx: 22, maxSpanPx: Infinity, maxDistFactor: 1.5, alpha: 0.2, anchorAlpha: 0.1, halfSwitchMargin: 0.25,
     chordMinTouches: 3, snapMaxShiftFactor: 2.5, snapShiftPenalty: 0.02, half: null, screen: null,
+    dividerBandFactor: 0.3, dividerBandMinPx: 16,
   };
   const withDefaults = o => Object.assign({}, DEFAULTS, o || {});
   const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -634,6 +644,15 @@ const Inference = (() => {
   /**
    * Classify a batch of new touches (all touch-downs from one event).
    * held: currently held touches [{kind:'finger'|'thumb'|..., half, finger}].
+   *
+   * Which half: WHERE the touch lands decides. A touch clearly above or below
+   * the middle line (beyond a thin band) belongs to that half, even if a
+   * finger of the other half is still down. When playing fast, the last
+   * finger often lifts a moment after the next one lands. Only touches inside
+   * the band use the hand's context: the half a resting finger/thumb is in,
+   * else the whole-hand fit (chord), else the nearer zones with hysteresis.
+   * The thumb is matched first, against the thumb zones, since a top-half
+   * hand's thumb can rest below the line.
    * -> { results: [{id, kind, half, finger, dist, confidence}], model, half,
    *      halfChanged, snapped, locked }
    */
@@ -642,69 +661,104 @@ const Inference = (() => {
     const m = cloneModel(model);
     const hand = (held || []).filter(h => h.kind === 'finger' || h.kind === 'thumb');
     const axis = p => (m.handedness === 'left' ? -p.x : p.x);
-    let half, snapped = null, locked = false;
-
-    if (hand.length) {
-      // One hand: while any finger or the thumb rests, the hand stays in its half.
-      half = hand[0].half; locked = true;
-    } else if (touches.length >= o.chordMinTouches) {
-      // The hand landed: fit the whole shape, then snap the layout to it.
-      const fits = { lower: fitChord(m, 'lower', touches, axis, o), upper: fitChord(m, 'upper', touches, axis, o) };
-      half = pickHalf(m.currentHalf, { lower: fits.lower.cost, upper: fits.upper.cost }, o.halfSwitchMargin);
-      const t = fits[half].t;
-      if (Math.hypot(t.x, t.y) <= o.snapMaxShiftFactor * m.halves[half].spacing) {
-        for (const k in m.halves[half].zones) { m.halves[half].zones[k].x += t.x; m.halves[half].zones[k].y += t.y; }
-        snapped = t;
-      }
-    } else {
-      const cost = {};
-      for (const h of HALVES) {
-        const zs = m.halves[h].zones;
-        cost[h] = touches.reduce((s, p) => s + nearestZoneDist(zs, p, Object.keys(zs)), 0);
-      }
-      half = pickHalf(m.currentHalf, cost, o.halfSwitchMargin);
-    }
-
-    const prevHalf = m.currentHalf;
-    m.currentHalf = half;
-    const H = m.halves[half], zs = H.zones, maxDist = H.maxDist;
+    const midY = m.screen.h / 2;
+    const meanSpacing = (m.halves.lower.spacing + m.halves.upper.spacing) / 2;
+    const band = Math.max(o.dividerBandMinPx, o.dividerBandFactor * meanSpacing);
+    const context = hand.length ? hand[hand.length - 1].half : m.currentHalf;
+    let snapped = null, locked = false;
     const results = new Array(touches.length);
 
-    // Thumb: clearly larger contact near its zone, or nearer the thumb zone than any finger zone.
+    // 1) Thumb: clearly larger contact near a thumb zone, or nearer a thumb zone than any finger zone (either half).
     let ti = -1;
-    if (zs.thumb && !hand.some(h => h.kind === 'thumb')) {
-      let bestScore = Infinity;
+    if (!hand.some(h => h.kind === 'thumb')) {
+      let bestScore = Infinity, bestHalf = null;
       touches.forEach((p, i) => {
-        const r = radiusOf(p), dT = dist(p, zs.thumb), dF = nearestZoneDist(zs, p, FINGERS);
-        const bySize = m.fingerRadius > 0 && r > 0 && r >= o.thumbRadiusRatio * m.fingerRadius && dT <= 2.5 * maxDist;
-        const byPos = dT < dF && dT <= o.thumbDistFactor * maxDist;
-        if (bySize || byPos) {
-          const score = (bySize ? -1e6 : 0) + dT;
-          if (score < bestScore) { bestScore = score; ti = i; }
+        for (const h of HALVES) {
+          const zs = m.halves[h].zones;
+          if (!zs.thumb) continue;
+          const maxDist = m.halves[h].maxDist;
+          const r = radiusOf(p), dT = dist(p, zs.thumb);
+          const dF = Math.min(nearestZoneDist(zs, p, FINGERS), nearestZoneDist(m.halves[other(h)].zones, p, FINGERS));
+          const bySize = m.fingerRadius > 0 && r > 0 && r >= o.thumbRadiusRatio * m.fingerRadius && dT <= 2.5 * maxDist;
+          const byPos = dT < dF && dT <= o.thumbDistFactor * maxDist;
+          if (!bySize && !byPos) continue;
+          const score = (bySize ? -1e6 : 0) + dT + (h === context ? 0 : 0.5 * maxDist);
+          if (score < bestScore) { bestScore = score; ti = i; bestHalf = h; }
         }
       });
+      if (ti >= 0) results[ti] = { kind: 'thumb', finger: 'thumb', dist: dist(touches[ti], m.halves[bestHalf].zones.thumb), half: bestHalf };
     }
-    if (ti >= 0) results[ti] = { kind: 'thumb', finger: 'thumb', dist: dist(touches[ti], zs.thumb) };
 
-    const heldFingers = new Set(hand.filter(h => h.kind === 'finger').map(h => h.finger));
-    const avail = FINGERS.filter(f => !heldFingers.has(f)).map(f => ({ finger: f, z: zs[f] }));
-    const restIdx = touches.map((_, i) => i).filter(i => i !== ti);
-    const assigned = monotoneAssign(restIdx.map(i => touches[i]), avail, maxDist, axis);
-    restIdx.forEach((i, k) => {
-      const a = assigned[k];
-      results[i] = a.finger
-        ? { kind: 'finger', finger: a.finger, dist: a.dist }
-        : { kind: 'unknown', finger: null, dist: nearestZoneDist(zs, touches[i], FINGERS) };
+    // 2) Fingers: group by half.
+    const groups = { lower: [], upper: [] }, ambiguous = [];
+    touches.forEach((p, i) => {
+      if (i === ti) return;
+      if (Math.abs(p.y - midY) >= band) groups[halfOfY(p.y, m.screen.h)].push(i);
+      else ambiguous.push(i);
     });
+    if (ambiguous.length) {
+      const amb = ambiguous.map(i => touches[i]);
+      let h;
+      if (hand.length) { h = context; locked = true; }   // a resting finger/thumb keeps the hand in its half
+      else if (touches.length >= o.chordMinTouches) {
+        const fits = { lower: fitChord(m, 'lower', touches, axis, o), upper: fitChord(m, 'upper', touches, axis, o) };
+        h = pickHalf(m.currentHalf, { lower: fits.lower.cost, upper: fits.upper.cost }, o.halfSwitchMargin);
+      } else {
+        const cost = {};
+        for (const k of HALVES) { const zs = m.halves[k].zones; cost[k] = amb.reduce((s, p) => s + nearestZoneDist(zs, p, Object.keys(zs)), 0); }
+        h = pickHalf(m.currentHalf, cost, o.halfSwitchMargin);
+      }
+      groups[h].push(...ambiguous);
+    }
+
+    // Chord snap: a whole hand landing in one half (nothing resting) shifts that half's layout to fit.
+    const fresh = HALVES.filter(h => groups[h].length);
+    if (!hand.length && fresh.length === 1 && groups[fresh[0]].length >= o.chordMinTouches) {
+      const h = fresh[0], fit = fitChord(m, h, groups[h].map(i => touches[i]), axis, o);
+      if (Math.hypot(fit.t.x, fit.t.y) <= o.snapMaxShiftFactor * m.halves[h].spacing) {
+        for (const k in m.halves[h].zones) { m.halves[h].zones[k].x += fit.t.x; m.halves[h].zones[k].y += fit.t.y; }
+        snapped = fit.t;
+      }
+    }
+
+    for (const h of fresh) {
+      const zs = m.halves[h].zones, maxDist = m.halves[h].maxDist, idx = groups[h];
+      const heldFingers = new Set(hand.filter(x => x.kind === 'finger' && x.half === h).map(x => x.finger));
+      const avail = FINGERS.filter(f => !heldFingers.has(f)).map(f => ({ finger: f, z: zs[f] }));
+      const assigned = monotoneAssign(idx.map(i => touches[i]), avail, maxDist, axis);
+      idx.forEach((i, k) => {
+        const a = assigned[k];
+        results[i] = a.finger
+          ? { kind: 'finger', finger: a.finger, dist: a.dist, half: h }
+          : { kind: 'unknown', finger: null, dist: nearestZoneDist(zs, touches[i], FINGERS), half: h };
+      });
+    }
+
+    // The hand is now where the fingers landed (or the thumb, if only the thumb landed).
+    const prevHalf = m.currentHalf;
+    const fingerHalves = touches.map((_, i) => results[i]).filter(r => r.kind === 'finger').map(r => r.half);
+    const half = fingerHalves.length ? fingerHalves[fingerHalves.length - 1]
+      : ti >= 0 ? results[ti].half : (fresh[0] || prevHalf || 'lower');
+    m.currentHalf = half;
 
     touches.forEach((p, i) => {
-      const r = results[i];
-      r.id = p.id; r.half = half;
-      r.confidence = r.kind === 'unknown' ? 0 : Math.max(0, 1 - r.dist / maxDist);
-      if (r.kind !== 'unknown') adaptInPlace(m, half, r.finger, p, o);
+      const r = results[i], H = m.halves[r.half];
+      r.id = p.id;
+      r.confidence = r.kind === 'unknown' ? 0 : Math.max(0, 1 - r.dist / H.maxDist);
+      if (r.kind !== 'unknown') { adaptInPlace(m, r.half, r.finger, p, o); keepOnSide(m, r.half, band); }
     });
 
     return { results, model: m, half, halfChanged: prevHalf !== null && prevHalf !== half, snapped, locked };
+  }
+
+  const other = h => (h === 'lower' ? 'upper' : 'lower');
+  /** Drift must never carry a half's finger zones across the middle line (the thumb may overhang). */
+  function keepOnSide(m, half, band) {
+    const midY = m.screen.h / 2, zs = m.halves[half].zones;
+    for (const f of FINGERS) {
+      if (half === 'lower' && zs[f].y < midY + band / 2) zs[f].y = midY + band / 2;
+      if (half === 'upper' && zs[f].y > midY - band / 2) zs[f].y = midY - band / 2;
+    }
   }
 
   return { FINGERS, HALVES, DEFAULTS, calibrate, mirrorShape, createModel, classify, adapt, halfOfY, monotoneAssign };
@@ -724,7 +778,8 @@ const Inference = (() => {
 const Gestures = (() => {
   const DEFAULTS = {
     swipeThresholdPx: 25, swipeWindowMs: 250, swipeVerticality: 1.2, octaveMin: -1, octaveMax: 1,
-    jaru: true, jaruStepPx: 35, jaruMaxSteps: 3, jaruHysteresis: 0.15, handedness: 'right',
+    jaru: true, jaruStepPx: 35, jaruMaxSteps: 7, jaruHysteresis: 0.15, handedness: 'right',
+    slideNotes: 'auto', runGapMs: 400, jaruGlideMs: 200, minGlideMs: 25,
     gamakam: false, gamakamRange: 2, gamakamPxPerSemitone: 28,
     oneEuro: { minCutoff: 1.5, beta: 0.02, dCutoff: 1.0 },
   };
@@ -744,7 +799,8 @@ const Gestures = (() => {
 
   /** state: 'window' (flick can still happen) -> 'shifted' (flicked, window still open) -> 'held'. */
   function start(p) {
-    return { id: p.id, x0: p.x, y0: p.y, t0: p.t, state: 'window', octave: 0, jaruSteps: 0, baseY: null, bend: 0, filter: null };
+    return { id: p.id, x0: p.x, y0: p.y, t0: p.t, state: 'window', octave: 0, jaruSteps: 0, baseY: null, bend: 0, filter: null,
+             sliding: false, lastStepT: p.t };
   }
 
   /**
@@ -766,7 +822,7 @@ const Gestures = (() => {
   }
 
   /**
-   * -> { tracker, events: [{type:'octave', octave} | {type:'jaru', steps} |
+   * -> { tracker, events: [{type:'octave', octave} | {type:'jaru', steps, stepMs} |
    *                        {type:'settle'} | {type:'bend', semitones}] }
    */
   function update(tr, p, opts) {
@@ -776,11 +832,18 @@ const Gestures = (() => {
     const dt = p.t - tr.t0;
     const dx = p.x - tr.x0, dy = tr.y0 - p.y; // up = positive
 
-    // Jaru slide (any time while held): sideways must dominate.
-    if (o.jaru && Math.abs(dx) >= Math.abs(dy)) {
+    // Jaru slide (any time while held): sideways must dominate to start. Once a
+    // slide has begun it follows the sideways position only, so a fast phrase
+    // that wanders up or down keeps playing swaras.
+    if (o.jaru && (tr.sliding || Math.abs(dx) >= Math.abs(dy))) {
       const along = o.handedness === 'left' ? -dx : dx;
       const s = jaruStepsFor(tr.jaruSteps, along, o);
-      if (s !== tr.jaruSteps) { tr.jaruSteps = s; events.push({ type: 'jaru', steps: s }); }
+      if (s !== tr.jaruSteps) {
+        // time since the last note began (touch-down or previous step): short = a run, long = a held note, then a jaru
+        const stepMs = p.t - tr.lastStepT;
+        tr.jaruSteps = s; tr.sliding = true; tr.lastStepT = p.t;
+        events.push({ type: 'jaru', steps: s, stepMs });
+      }
     }
 
     if (tr.state === 'window' && dt <= o.swipeWindowMs) {
@@ -794,7 +857,7 @@ const Gestures = (() => {
     } else if (tr.state === 'window' || tr.state === 'shifted') {
       tr.state = 'held'; tr.baseY = p.y;
       events.push({ type: 'settle' });
-    } else if (tr.state === 'held' && o.gamakam) {
+    } else if (tr.state === 'held' && o.gamakam && !tr.sliding) {
       const raw = Math.max(-o.gamakamRange, Math.min(o.gamakamRange, (tr.baseY - p.y) / o.gamakamPxPerSemitone));
       const f = oneEuroStep(tr.filter, raw, p.t, o.oneEuro);
       tr.filter = f.state;
@@ -821,7 +884,24 @@ const Gestures = (() => {
     return out;
   }
 
-  return { DEFAULTS, start, update, jaruStepsFor, oneEuroStep, fretsCrossed };
+  /**
+   * How a slide step sounds. stepMs = time since the previous note began.
+   * Sliding straight on (a run, stepMs < runGapMs) re-plucks each swara on a
+   * plucked instrument, so every note of the phrase speaks; holding a note and
+   * then sliding glides into the next one (jaru).
+   * Sustained instruments (flute) always glide, as legato. The glide time
+   * shrinks with speed so a fast run never lags behind the finger.
+   * -> { mode: 'glide'|'pluck', glideMs }
+   */
+  function slideArticulation(stepMs, opts) {
+    const o = withDefaults(opts);
+    const fast = stepMs < o.runGapMs;
+    const glideMs = Math.max(o.minGlideMs, Math.min(o.jaruGlideMs, 0.5 * stepMs));
+    let mode = o.slideNotes === 'pluck' ? 'pluck' : o.slideNotes === 'glide' ? 'glide' : (fast && !o.sustained ? 'pluck' : 'glide');
+    return { mode, glideMs: isFinite(glideMs) ? glideMs : o.jaruGlideMs };
+  }
+
+  return { DEFAULTS, start, update, jaruStepsFor, oneEuroStep, fretsCrossed, slideArticulation };
 })();
 /*@end gestures*/
 
@@ -1129,8 +1209,9 @@ const AudioEngine = (() => {
     const bendF = Math.pow(2, v.bend / 12);
     const from = v.baseRate * bendF, to = v.baseRate * ratio * bendF;
     const pr = v.src.playbackRate;
-    pr.cancelScheduledValues(now);
-    pr.setValueAtTime(from, now);
+    // Mid-glide (a fast run), hold the pitch where it is now and glide on from there.
+    if (pr.cancelAndHoldAtTime) pr.cancelAndHoldAtTime(now);
+    else { pr.cancelScheduledValues(now); pr.setValueAtTime(from, now); }
     pr.exponentialRampToValueAtTime(to, now + Math.max(0.01, seconds));
     // The buffer now plays faster/slower: re-estimate when it ends.
     v.endsAt = now + (v.endsAt - now) * (from / to);
@@ -1242,20 +1323,34 @@ const Feedback = (() => {
   // <input type=checkbox switch> plays the system's light haptic. Clicking its
   // label from script does the same. iPads have no haptic motor at all.
   const isIOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  // One switch kept on the page (rendered but off-screen; a display:none control may not
+  // produce the haptic), toggled through its label for each tick.
+  let sw = null;
   function iosTick() {
     try {
-      const label = document.createElement('label');
-      label.setAttribute('aria-hidden', 'true');
-      label.style.display = 'none';
-      const input = document.createElement('input');
-      input.type = 'checkbox'; input.setAttribute('switch', '');
-      label.appendChild(input);
-      document.head.appendChild(label);
-      label.click();
-      label.remove();
+      if (!sw) {
+        sw = document.createElement('label');
+        sw.setAttribute('aria-hidden', 'true');
+        sw.style.cssText = 'position:fixed;left:-200px;top:0;width:60px;height:40px;opacity:0.01;pointer-events:none;';
+        const input = document.createElement('input');
+        input.type = 'checkbox'; input.setAttribute('switch', ''); input.tabIndex = -1;
+        sw.appendChild(input);
+        document.body.appendChild(sw);
+      }
+      sw.click();
     } catch (e) {}
   }
-  function clickOn() { return F.fretClick == null ? !canVibrate : !!F.fretClick; }
+  function clickOn() { return F.fretSound == null ? !canVibrate : !!F.fretSound; }
+  /** Menu button: play a marker fret now (inside a real tap) and say what this device can do. */
+  function testFret() {
+    lastFret = 0;
+    fret(true);
+    if (canVibrate) return F.fretHaptic ? 'Vibration sent (Android). Feel it? If not, check the phone\'s vibration settings.' : 'Vibration is off in settings.';
+    if (/iPhone/.test(navigator.userAgent)) return F.fretHaptic
+      ? 'iPhone haptic sent (two ticks). Felt them? Then frets work. Not felt: this iOS version does not give web pages haptics (needs iOS 18+, and Settings → Sounds & Haptics → System Haptics on). Use the click sound.'
+      : 'Vibration is off in settings.';
+    return 'This device has no vibration motor (iPad, computer). Use the fret click sound.';
+  }
 
   // One virtual fret passed. strong = Sa or Pa (fret markers).
   let lastFret = 0;
@@ -1311,7 +1406,7 @@ const Feedback = (() => {
     } catch (e) { wakeLock = null; }
   }
 
-  return { canVibrate, isIOS, registered, stageOk, calibOk, calibFail, note, edge, fret, halfChanged, keepAwake, get awake() { return !!wakeLock; } };
+  return { canVibrate, isIOS, testFret, registered, stageOk, calibOk, calibFail, note, edge, fret, halfChanged, keepAwake, get awake() { return !!wakeLock; } };
 })();
 
 /* =====================================================================
@@ -1446,6 +1541,8 @@ const UI = (() => {
     { section: 'Playing' },
     { key: 'gestures.thumbJaru', label: 'Thumb = jaru key', type: 'check' },
     { key: 'gestures.jaruGlideMs', label: 'Jaru glide time', type: 'range', min: 60, max: 500, step: 10 },
+    { key: 'gestures.slideNotes', label: 'Sliding a finger', type: 'select', options: () => [['auto', 'Run = each note, hold then slide = jaru'], ['pluck', 'Always pluck each note'], ['glide', 'Always glide (jaru)']] },
+    { key: 'gestures.jaruStepFactor', label: 'Slide distance per swara', type: 'range', min: 0.25, max: 1, step: 0.05 },
     { key: 'gestures.octaveMode', label: 'Octave flick', type: 'select', options: () => [['immediate-then-shift', 'Play, then shift'], ['wait-for-gesture', 'Wait for flick']] },
     { key: 'gestures.gamakam', label: 'Pitch bend (slide up/down)', type: 'check' },
     { key: 'layout.handedness', label: 'Hand', type: 'select', options: () => [['right', 'Right hand'], ['left', 'Left hand']] },
@@ -1453,7 +1550,7 @@ const UI = (() => {
     { section: 'Feedback' },
     { key: 'feedback.haptics', label: 'Vibrate on each note (Android)', type: 'check' },
     { key: 'feedback.fretHaptic', label: 'Virtual frets: vibration (Android, iPhone)', type: 'check' },
-    { key: 'feedback.fretClick', label: 'Virtual frets: soft click sound', type: 'check' },
+    { key: 'feedback.fretSound', label: 'Virtual frets: soft click sound', type: 'check' },
     { key: 'feedback.halfCue', label: 'Cue when hand changes half', type: 'check' },
     { key: 'feedback.edgeTick', label: 'Tick for unrecognised touch', type: 'check' },
     { key: 'feedback.cueVolume', label: 'Cue volume', type: 'range', min: 0, max: 1, step: 0.01 },
@@ -1497,6 +1594,7 @@ const UI = (() => {
     $('btnRecal').onclick = () => { $('menu').hidden = true; app.recalibrate(); };
     $('btnFull').onclick = () => app.fullscreen();
     $('btnScale').onclick = () => app.playArohanam();
+    $('btnHaptic').onclick = () => { AudioEngine.ensureRunning(); $('hapticStatus').textContent = Feedback.testFret(); };
     $('btnExport').onclick = () => app.exportLog();
     $('btnClear').onclick = () => { app.clearData(); refreshStats(); };
   }
@@ -1646,8 +1744,8 @@ const UI = (() => {
 const App = (() => {
   const SETTINGS_KEY = 'jdg.settings.v1', SHAPE_KEY = 'jdg.shapes.v2', SEEN_KEY = 'jdg.seen.v1';
   const PERSISTED = ['audio.instrument', 'music.raga', 'music.tonic', 'music.missingSlot', 'audio.masterVolume', 'drone.enabled', 'drone.volume',
-    'layout.handedness', 'gestures.octaveMode', 'gestures.thumbJaru', 'gestures.jaruGlideMs', 'gestures.gamakam',
-    'feedback.haptics', 'feedback.fretHaptic', 'feedback.fretClick', 'feedback.halfCue', 'feedback.edgeTick', 'feedback.cueVolume', 'ui.mode', 'ui.showZones', 'ui.dim', 'ui.debug', 'logging.persist'];
+    'layout.handedness', 'gestures.octaveMode', 'gestures.thumbJaru', 'gestures.jaruGlideMs', 'gestures.slideNotes', 'gestures.jaruStepFactor', 'gestures.gamakam',
+    'feedback.haptics', 'feedback.fretHaptic', 'feedback.fretSound', 'feedback.halfCue', 'feedback.edgeTick', 'feedback.cueVolume', 'ui.mode', 'ui.showZones', 'ui.dim', 'ui.debug', 'logging.persist'];
   const isTouchDevice = (navigator.maxTouchPoints || 0) > 0 || 'ontouchstart' in window;
 
   let phase = 'begin';               // 'begin' | 'calibrate' | 'play'
@@ -1725,6 +1823,8 @@ const App = (() => {
     const midi = pitchOf(entry);
     if (midi == null) return false;
     AudioEngine.noteOn(entry.voiceKey, midi);
+    // A finger is one string: an earlier touch of the same finger (e.g. still lifting in the other half) lets go of it.
+    for (const e of held.values()) if (e !== entry && e.voiceKey === entry.voiceKey) e.voiceKey = null;
     entry.played = true; entry.midi = midi;
     lastVoiceKey = entry.voiceKey;
     return true;
@@ -1854,12 +1954,23 @@ const App = (() => {
       if (midi == null) return;
       e.midi = midi;
       Feedback.fret(isMarker(e.pitchSemi));
-      if (e.voiceKey && AudioEngine.glide(e.voiceKey, midi, CONFIG.gestures.jaruGlideMs / 1000)) {
+      if (!e.voiceKey) return;   // another touch has taken this finger's string
+      const G = CONFIG.gestures, inst = CONFIG.instruments[CONFIG.audio.instrument] || {};
+      const art = Gestures.slideArticulation(ev.stepMs, Object.assign({}, G, { sustained: inst.envelope === 'sustained' }));
+      let ok;
+      if (art.mode === 'pluck') {
+        AudioEngine.noteOn(e.voiceKey, midi, G.slidePluckVelocity);
+        for (const o of held.values()) if (o !== e && o.voiceKey === e.voiceKey) o.voiceKey = null;
+        ok = true;
+      } else ok = AudioEngine.glide(e.voiceKey, midi, art.glideMs / 1000);
+      if (ok) {
         lastVoiceKey = e.voiceKey;
-        UI.ripple(p.x, p.y, '⌒' + e.label);
-        lastText = `slide jaru -> ${e.label} (${e.finger}, ${ev.steps > 0 ? '+' : ''}${ev.steps})`;
-        Log.log('jaru', { id: e.id, finger: e.finger, swara: e.label, octave: e.octave, half: e.half, gesture: 'slide-jaru',
-          steps: ev.steps, x: Math.round(p.x), y: Math.round(p.y) });
+        const gesture = art.mode === 'pluck' ? 'slide-note' : 'slide-jaru';
+        UI.ripple(p.x, p.y, (art.mode === 'pluck' ? '' : '⌒') + e.label);
+        lastText = `${art.mode === 'pluck' ? 'slide note' : 'slide jaru'} -> ${e.label} (${e.finger}, ${ev.steps > 0 ? '+' : ''}${ev.steps}, ${isFinite(ev.stepMs) ? Math.round(ev.stepMs) + 'ms' : 'slow'})`;
+        Log.log('jaru', { id: e.id, finger: e.finger, swara: e.label, octave: e.octave, half: e.half, gesture,
+          steps: ev.steps, stepMs: isFinite(ev.stepMs) ? Math.round(ev.stepMs) : null, glideMs: art.mode === 'glide' ? Math.round(art.glideMs) : null,
+          x: Math.round(p.x), y: Math.round(p.y) });
       }
     } else if (ev.type === 'bend') {
       if (e.voiceKey) AudioEngine.setBend(e.voiceKey, ev.semitones);
@@ -2139,7 +2250,7 @@ const App = (() => {
   function boot() {
     loadSettings();
     // Fret click defaults on only where there's no vibration (iPad, desktop).
-    if (CONFIG.feedback.fretClick == null) CONFIG.feedback.fretClick = !Feedback.canVibrate && !/iPhone/.test(navigator.userAgent);
+    if (CONFIG.feedback.fretSound == null) CONFIG.feedback.fretSound = !Feedback.canVibrate;
     Log.init();
     AudioEngine.init();
     UI.init(App);

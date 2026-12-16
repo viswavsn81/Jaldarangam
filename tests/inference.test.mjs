@@ -308,3 +308,116 @@ test('frets: a bend passes whole-semitone frets, never the open position', () =>
   assert.deepEqual(f(1.5, -1.5), [1, -1]);  // across the open position: 1 then -1, not 0
   assert.deepEqual(f(1.4, 1.9), []);
 });
+
+// ---- fast moves between halves (bug in v0.1.0) ------------------------------------
+test('fast move bottom -> top: a top touch plays the top half while a bottom finger is still lifting', () => {
+  let model = calibrated();
+  const held = [{ kind: 'finger', half: 'lower', finger: 'little' }];   // Ma not yet lifted
+  for (const [f, want] of [['index', 'index'], ['middle', 'middle'], ['ring', 'ring'], ['little', 'little']]) {
+    const z = zone(model, 'upper', f);
+    const r = Inference.classify(model, [t('u' + f, z.x + 4, z.y + 6)], held, {});
+    assert.equal(r.results[0].half, 'upper', `${f} landed in the top half`);
+    assert.equal(r.results[0].finger, want);
+    model = r.model;
+  }
+});
+
+test('fast move with the thumb resting on the bottom: top touches still play the top half', () => {
+  const model = calibrated();
+  const z = zone(model, 'upper', 'index');
+  const r = Inference.classify(model, [t('pa', z.x, z.y)], [{ kind: 'thumb', half: 'lower', finger: 'thumb' }], {});
+  assert.equal(r.results[0].half, 'upper');
+  assert.equal(r.results[0].finger, 'index');
+});
+
+test('a finger of the other half being held does not block the same finger here', () => {
+  const model = calibrated();
+  const z = zone(model, 'upper', 'middle');
+  const r = Inference.classify(model, [t('da', z.x, z.y)], [{ kind: 'finger', half: 'lower', finger: 'middle' }], {});
+  assert.equal(r.results[0].finger, 'middle');
+  assert.equal(r.results[0].half, 'upper');
+});
+
+test('one batch can hold touches of both halves', () => {
+  const model = calibrated();
+  const a = zone(model, 'lower', 'ring'), b = zone(model, 'upper', 'index');
+  const r = Inference.classify(model, [t('ga', a.x, a.y), t('pa', b.x, b.y)], [], {});
+  const by = Object.fromEntries(r.results.map(x => [x.id, x.half + ':' + x.finger]));
+  assert.deepEqual({ ...by }, { ga: 'lower:ring', pa: 'upper:index' });
+});
+
+test('top-half thumb resting just below the line is still the top thumb', () => {
+  const model = calibrated({ upper: hand(420, 140) });   // thumb at y = 215, below the middle (195)
+  const th = zone(model, 'upper', 'thumb');
+  assert.ok(th.y > PHONE.h / 2);
+  const r = Inference.classify(model, [t('th', th.x + 2, th.y)], [{ kind: 'finger', half: 'upper', finger: 'ring' }], {});
+  assert.equal(r.results[0].kind, 'thumb');
+  assert.equal(r.results[0].half, 'upper');
+});
+
+test('drift never carries a half across the middle line', () => {
+  let model = calibrated();
+  const mid = PHONE.h / 2;
+  // 40 bottom-half taps creeping up to the line
+  for (let k = 0; k < 40; k++) {
+    const z = zone(model, 'lower', 'middle');
+    model = Inference.classify(model, [t('c' + k, z.x, Math.max(mid + 2, z.y - 8))], [], {}).model;
+  }
+  for (const f of Inference.FINGERS) assert.ok(zone(model, 'lower', f).y > mid, `${f} stayed below the line`);
+  const u = zone(model, 'upper', 'ring');
+  assert.equal(Inference.classify(model, [t('ni', u.x, u.y)], [], {}).results[0].half, 'upper');
+});
+
+// ---- slide phrases ----------------------------------------------------------------
+// Drive a tracker through a list of [x, y, t] samples; collect the jaru events.
+function slide(samples, o = J) {
+  let tr = Gestures.start({ id: 'p', x: samples[0][0], y: samples[0][1], t: samples[0][2] });
+  const ev = [];
+  for (const [x, y, t] of samples.slice(1)) {
+    const r = Gestures.update(tr, { id: 'p', x, y, t }, o); tr = r.tracker;
+    ev.push(...r.events.filter(e => e.type === 'jaru'));
+  }
+  return { tr, ev };
+}
+test('phrase: one continuous slide plays P D P M G R from the Pa finger (steps +1 0 -1 -2 -3)', () => {
+  // right one step, back, then left three steps: 8 ms samples, 4 px each (~0.5 px/ms, a fast run)
+  const xs = [];
+  for (let x = 0; x <= 44; x += 4) xs.push(x);
+  for (let x = 40; x >= -128; x -= 4) xs.push(x);
+  const { ev } = slide(xs.map((x, i) => [x, 0, i * 8]));
+  assert.deepEqual(arr(ev.map(e => e.steps)), [1, 0, -1, -2, -3]);
+  for (const e of ev) assert.ok(e.stepMs < 300, `step ${e.steps} reached in ${e.stepMs}ms: part of the run`);
+});
+test('phrase: once sliding, vertical wobble does not stop the run', () => {
+  const pts = [[0, 0, 0]];
+  for (let k = 1; k <= 30; k++) pts.push([k * 6, (k % 2 ? 1 : -1) * Math.min(60, k * 4), k * 10]); // big up/down wobble
+  const { ev } = slide(pts);
+  assert.deepEqual(arr(ev.map(e => e.steps)), [1, 2, 3, 4]);
+});
+test('phrase: a slide can run a whole octave', () => {
+  const { tr } = slide([[0, 0, 0], ...Array.from({ length: 80 }, (_, k) => [(k + 1) * 5, 0, (k + 1) * 10])]);
+  assert.equal(tr.jaruSteps, 7);
+});
+test('phrase: holding a note, then sliding, is a jaru; sliding straight on is a run', () => {
+  // hold 1 s, then slide two steps quickly: the first step follows a held note (jaru), the second is part of a run
+  const pts = [[0, 0, 0], [0, 0, 1000]];
+  for (let k = 1; k <= 20; k++) pts.push([k * 5, 0, 1000 + k * 12]);
+  const { ev } = slide(pts);
+  assert.deepEqual(arr(ev.map(e => e.steps)), [1, 2]);
+  assert.ok(ev[0].stepMs >= 400, `first step after a held note: ${ev[0].stepMs}ms`);
+  assert.ok(ev[1].stepMs < 400, `second step in the run: ${ev[1].stepMs}ms`);
+  // touch and slide straight away: a run from the first step
+  assert.ok(slide([[0, 0, 0], [20, 0, 60], [40, 0, 120]]).ev[0].stepMs < 300);
+});
+test('slide articulation: run = pluck each note, after a held note = jaru glide; flute always glides', () => {
+  const A = Gestures.slideArticulation;
+  assert.equal(A(80, {}).mode, 'pluck');
+  assert.equal(A(400, {}).mode, 'glide');
+  assert.equal(A(400, {}).glideMs, 200);
+  assert.equal(A(80, { sustained: true }).mode, 'glide');
+  assert.equal(A(80, { sustained: true }).glideMs, 40);          // fast legato: the glide keeps up with the finger
+  assert.equal(A(20, { sustained: true }).glideMs, 25);          // never shorter than minGlideMs
+  assert.equal(A(Infinity, {}).glideMs, 200);
+  assert.equal(A(400, { slideNotes: 'pluck' }).mode, 'pluck');
+  assert.equal(A(80, { slideNotes: 'glide' }).mode, 'glide');
+});
