@@ -41,5 +41,6 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
     func sceneWillResignActive(_ scene: UIScene) {
         UIApplication.shared.isIdleTimerDisabled = false
+        (window?.rootViewController as? PlayerViewController)?.pausePage()
     }
 }

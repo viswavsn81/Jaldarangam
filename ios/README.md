@@ -106,7 +106,7 @@ In the app: gear → **Feedback → Test vibration**. You should feel a firm tic
 | File | What it does |
 |---|---|
 | `Jaladarangam/AppDelegate.swift` | Sets up the window; sets the audio session to playback (ignores the silent switch, short buffer for low latency); keeps the screen awake |
-| `Jaladarangam/PlayerViewController.swift` | Full-screen `WKWebView`; loads GitHub Pages, falling back to the bundled copy; landscape only; hides the home bar and defers edge gestures; haptics bridge |
+| `Jaladarangam/PlayerViewController.swift` | Full-screen `WKWebView`; loads GitHub Pages, falling back to the bundled copy; landscape only; defers edge gestures (the first swipe from an edge goes to the page; the home bar stays, dimmed, because iOS ignores the deferral when it is hidden); tells the page to lift held fingers when the app is paused; haptics bridge |
 | Build phase *Bundle the web page* | Copies `index.html`, `samples/`, `icons/` from the repo into the app as `web/` |
 | `tools/gen_xcodeproj.rb` | Regenerates the Xcode project on any OS (`gem install xcodeproj`) |
 

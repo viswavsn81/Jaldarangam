@@ -45,17 +45,32 @@ between the halves are safe. A faint gliding cue tells you the half changed.
    sound while your finger stays down.
 4. **Octave.** Right after a finger lands, flick it **up** (away from you) for one octave up,
    or **down** (toward you) for one octave down.
-5. **Sliding a finger: jaru and fast phrases.** Slide a finger sideways: **right = up one
-   swara, left = down one swara**, always on the raga's swaras. (Left hand: mirrored, toward
-   the little finger = up.)
-   - **Hold, then slide = jaru:** hold Ri, then slide right → it glides into Ga. Hold Ni,
-     then slide left → glides into Da.
-   - **Touch and keep sliding = a phrase:** each swara you pass is plucked. From the Pa
-     finger, one continuous slide right, back, then left plays **P D P M G R**. A slide can
-     run a whole octave each way, and up/down wobble during a run is ignored.
-   - The rule: a swara reached within 0.4 s of the previous note is part of a run (plucked);
-     after a longer hold, it's a jaru (glide). Settings can make it always pluck or always
-     glide, and change how far to slide per swara.
+5. **Sliding a finger: jaru and fast phrases.** A sliding finger plays **every raga swara it
+   passes**, over both halves. Think of the two halves as two rows of keys: bottom Sa Ri Ga
+   Ma, top Pa Da Ni Sa'.
+   - **Along a row:** slide from Ri to the Ga finger's place → Ga. Past the end of a row it
+     carries on: left of Sa is lower Ni, Da…; right of Sa' is upper Ri, Ga…
+   - **Up into the other half:** slide from Sa straight up to Pa → **Sa Ri Ga Ma Pa**. Sa up
+     and across to Da → **Sa Ri Ga Ma Pa Da**. Down works the same way (Pa → Pa Ma Ga Ri Sa).
+   - **Swish phrases across both halves, like a swipe keyboard:** sweep over the places, for
+     example Ni → Da → Pa along the top, then diagonally down to Ma and on to Ga → **Ni Da Pa
+     Ma Ga**. Or Pa → Da → Pa, down to Ma → Ga → Ri → **P D P M G R**. Go straight
+     (diagonally) from one place to the next; a diagonal from Pa down to Ma passes nothing
+     in between.
+   - **The raga is the dictionary:** going up, a passed swara sounds only if it is in the
+     arohanam; going down, only if it is in the avarohanam. Malahari: Sa up to Pa plays S R M
+     P (no Ga on the way up), Pa down to Sa plays P M G R S. Swaras the raga leaves out
+     (Mohanam's Ma, Ni) never sound. To play a swara the raga skips that way, turn back on
+     it, or rest there for a moment.
+   - **Hold, then slide = jaru:** hold Ri, then slide right → it glides into Ga.
+   - **Touch and keep sliding = a phrase:** each swara is plucked. The rule: a swara reached
+     within 0.4 s of the previous note is part of a run (plucked); after a longer hold, it's
+     a jaru (glide). Settings can make it always pluck or always glide.
+   - **Octave flick or climb?** A quick short flick toward the other half that stops (or
+     lifts) is still an octave flick. Keep going past about halfway to the other half and
+     it's a climb.
+   - *Settings → A slide plays → Fixed steps sideways* brings back the v0.5 slide: sideways
+     only, a fixed distance per swara from where the finger landed.
    - On the flute, slides are always smooth (legato), with shorter glides when fast.
    - **Thumb jaru** is a second way to glide, below.
    - **Thumb jaru (optional, off by default; like the hardware's gamakam key):** while a note rings, put your **thumb** down
@@ -126,8 +141,10 @@ Gear → **Learn a song** → pick a song → **Start lesson**.
   - **Soft synth Sa–Pa**: the earlier drone.
 - **Playing:**
   - Thumb = jaru key (on/off) and jaru glide time.
+  - *A slide plays*: the swaras it passes, over both halves (default), or fixed steps
+    sideways (v0.5).
   - Sliding a finger: run = each note, hold then slide = jaru (default) / always pluck /
-    always glide; slide distance per swara.
+    always glide; slide distance per swara (fixed steps only).
   - Octave flick mode: *Play, then shift* sounds at once and re-tunes on a flick. *Wait for
     flick* waits up to 250 ms for the gesture.
   - Pitch bend, hand, and Mohanam gaps (the Ma/Ni fingers play the next swara, or stay
@@ -227,6 +244,11 @@ steps and hysteresis, pitch bend, and the raga stepping used by jaru. The logic 
     app wrapper.
   - iPads have no haptic motor, so the click sound is the only option.
   - Calibration and note vibrations are Android only.
+- **Swiping up from the bottom edge (iPhone app).** iOS keeps one system gesture. From v0.6
+  (after rebuilding the app in Xcode), the first swipe from an edge goes to the instrument (the home bar then shows faintly), but a
+  second swipe right after it opens the app switcher. To lock it completely while playing,
+  use **Guided Access** (Settings → Accessibility → Guided Access, then triple-click the side
+  button in the app). In Safari (not the app) the first swipe already goes to iOS.
 - **iPhone silent switch** can mute web audio. Newer iOS versions may allow playback anyway
   (to verify).
 - **Latency readout:** Safari's touch timestamps can't be compared with the page clock, so the

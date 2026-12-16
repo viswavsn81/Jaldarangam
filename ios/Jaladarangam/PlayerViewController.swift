@@ -66,10 +66,27 @@ final class PlayerViewController: UIViewController, WKNavigationDelegate, WKScri
 
     // MARK: Full screen, landscape, no accidental system gestures
 
+    // A finger swiping up from the bottom half must not open the app switcher.
+    // Deferring the screen edges makes iOS give the first swipe from an edge to
+    // the app; only a second swipe right after it goes to the system. iOS ignores
+    // the deferral while the home indicator is auto-hidden, so the indicator stays
+    // (it dims to a faint line on its own).
     override var prefersStatusBarHidden: Bool { true }
-    override var prefersHomeIndicatorAutoHidden: Bool { true }
+    override var prefersHomeIndicatorAutoHidden: Bool { false }
     override var preferredScreenEdgesDeferringSystemGestures: UIRectEdge { .all }
     override var supportedInterfaceOrientations: UIInterfaceOrientationMask { .landscape }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        setNeedsUpdateOfHomeIndicatorAutoHidden()
+        setNeedsUpdateOfScreenEdgesDeferringSystemGestures()
+    }
+
+    /// The app is about to stop being active (app switcher, call, notification shade):
+    /// iOS may take the touches without telling the page, so ask it to lift every finger.
+    func pausePage() {
+        webView?.evaluateJavaScript("window.JDG_onPause && window.JDG_onPause()", completionHandler: nil)
+    }
 
     // MARK: Navigation: fall back to the bundled copy when offline
 

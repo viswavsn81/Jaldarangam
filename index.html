@@ -360,6 +360,11 @@ const CONFIG = {
     jaruMaxSteps: 7,            // a slide can run a whole octave each way (phrases)
     jaruHysteresis: 0.15,       // fraction of a step
     // Slide phrases (fast slides play each raga swara, like a run on a fretboard)
+    slideMap: 'zones',          // 'zones': a slide plays the swaras of the places it passes, over both halves
+                                //   (Sa up to Pa = S R G M P; swish N D P top -> M G bottom), arohanam up, avarohanam down
+                                // 'steps': v0.2-0.5, a fixed sideways distance per swara (jaruStepFactor)
+    fillGapMs: 22,              // swaras passed in one movement event are spread this far apart
+    dwellMs: 140,               // resting on a swara the raga skips that way makes it sound
     slideNotes: 'auto',         // 'auto': run = pluck each note, held then slid = jaru | 'glide' | 'pluck'
     runGapMs: 400,              // a slide step within this long of the previous note is part of a run
     minGlideMs: 25,             // fastest glide between two swaras
@@ -488,10 +493,14 @@ const Music = (() => {
     malahari: {
       name: 'Malahari', janya: 'Mayamalavagowla (15)',
       swaras: { Sa: sw('S'), Ri: sw('R1'), Ga: sw('G3'), Ma: sw('M1'), Pa: sw('P'), Da: sw('D1'), Ni: null, "Sa'": sw("S'") },
+      arohanam: 'S R1 M1 P D1 S', avarohanam: 'S D1 P M1 G3 R1 S',
+      aroSkip: ['Ga'],            // Ga only on the way down
     },
     ritigowla: {
       name: 'Ritigowla', janya: 'Kharaharapriya (22)',
       swaras: { Sa: sw('S'), Ri: sw('R2'), Ga: sw('G2'), Ma: sw('M1'), Pa: sw('P'), Da: sw('D2'), Ni: sw('N2'), "Sa'": sw("S'") },
+      arohanam: 'S G2 R2 G2 M1 N2 D2 M1 N2 N2 S', avarohanam: 'S N2 D2 M1 G2 M1 P M1 G2 R2 S',
+      aroSkip: ['Pa'], avaroSkip: ['Pa'],   // vakra: a straight run leaves Pa out both ways
     },
   };
 
@@ -525,6 +534,20 @@ const Music = (() => {
   function scale(ragaKey) {
     const r = RAGAS[ragaKey];
     return SLOTS.slice(0, 7).filter(s => r.swaras[s]).map(s => ({ swara: s, semi: r.swaras[s].semi }));
+  }
+
+  /**
+   * The slots (0..6, Sa..Ni) a straight run sounds going up and going down:
+   * the raga's arohanam and avarohanam as sets. Vakra (zig-zag) turns can't be
+   * a straight run, so a swara a raga touches only in a turn is left out of
+   * that direction (aroSkip / avaroSkip). -> { up: [..], down: [..] }
+   */
+  function directionSlots(ragaKey) {
+    const r = RAGAS[ragaKey];
+    const has = SLOTS.slice(0, 7).map((s, i) => (r.swaras[s] ? i : -1)).filter(i => i >= 0);
+    const not = list => new Set((list || []).map(s => SLOTS.indexOf(s)));
+    const up = not(r.aroSkip), down = not(r.avaroSkip);
+    return { up: has.filter(i => !up.has(i)), down: has.filter(i => !down.has(i)) };
   }
 
   /**
@@ -576,7 +599,7 @@ const Music = (() => {
     return all.filter(m => m >= min && m <= max);
   }
 
-  return { PITCH_CLASSES, TONIC_NAMES, SLOTS, VARIANTS, RAGAS, tonicMidi, resolveSlot, scale, stepSwara, labelOf, nearestOctave, midiFor, midiToHz, playableMidis };
+  return { PITCH_CLASSES, TONIC_NAMES, SLOTS, VARIANTS, RAGAS, tonicMidi, resolveSlot, scale, directionSlots, stepSwara, labelOf, nearestOctave, midiFor, midiToHz, playableMidis };
 })();
 /*@end music*/
 
@@ -1285,6 +1308,10 @@ const Inference = (() => {
    - octave flick: quick vertical move right after touch-down
    - jaru slide: sideways move = glide to the neighbouring swara(s);
      toward the little finger (right, for a right hand) = up
+     (slideMap 'steps': a fixed distance per swara, from where it landed)
+   - zone slide (slideMap 'zones'): the finger plays the raga swaras of the
+     places it passes, over both halves: Sa up to Pa plays S R G M P, and a
+     swish Ni Da Pa (top) down to Ma Ga (bottom) plays N D P M G
    - pitch bend (optional): slow vertical move after the flick window,
      smoothed by a one-euro filter
    ===================================================================== */
@@ -1296,6 +1323,17 @@ const Gestures = (() => {
     slideNotes: 'auto', runGapMs: 400, jaruGlideMs: 200, minGlideMs: 25,
     gamakam: false, gamakamRange: 2, gamakamPxPerSemitone: 28,
     oneEuro: { minCutoff: 1.5, beta: 0.02, dCutoff: 1.0 },
+    // zone slides (need geom: both rows of zone centres; see fieldAt)
+    slideMap: 'steps', geom: null, startSlot: 0, startRow: 'lower',
+    aro: null, avaro: null,     // slots 0..6 that sound going up / down (null = all)
+    zoneDeadBand: 0.1,          // fraction of the row gap next to each row where up/down wobble changes nothing
+    climbFrac: 0.4,             // a move toward the other row this far (of the gap) is a climb, not an octave flick
+    stopSpeed: 0.15,            // px/ms: a toward-flick that slows below this has ended (it was a flick)
+    stopMs: 60,                 // ... and so has one with no movement for this long
+    cornerBack: 0.15,           // a turn this far back on a skipped swara (of a step) makes it sound
+    cornerReach: 0.25,          // ... if the finger got this near (of a step) to that swara's place first
+    dwellMs: 140,               // resting (stopped) this long on a skipped swara makes it sound
+    zoneMin: -4, zoneMax: 11,   // slot range of a zone slide (lower Pa .. upper Ga)
   };
   const withDefaults = o => Object.assign({}, DEFAULTS, o || {});
 
@@ -1345,6 +1383,7 @@ const Gestures = (() => {
     tr = Object.assign({}, tr);
     const dt = p.t - tr.t0;
     const dx = p.x - tr.x0, dy = tr.y0 - p.y; // up = positive
+    if (o.slideMap === 'zones' && o.geom) return zoneUpdate(tr, p, o, events, dt, dx, dy);
 
     // Jaru slide (any time while held): sideways must dominate to start. Once a
     // slide has begun it follows the sideways position only, so a fast phrase
@@ -1371,12 +1410,158 @@ const Gestures = (() => {
     } else if (tr.state === 'window' || tr.state === 'shifted') {
       tr.state = 'held'; tr.baseY = p.y;
       events.push({ type: 'settle' });
-    } else if (tr.state === 'held' && o.gamakam && !tr.sliding) {
-      const raw = Math.max(-o.gamakamRange, Math.min(o.gamakamRange, (tr.baseY - p.y) / o.gamakamPxPerSemitone));
-      const f = oneEuroStep(tr.filter, raw, p.t, o.oneEuro);
-      tr.filter = f.state;
-      if (Math.abs(f.value - tr.bend) > 0.005) { tr.bend = f.value; events.push({ type: 'bend', semitones: f.value }); }
+    } else if (tr.state === 'held' && o.gamakam && !tr.sliding) bendStep(tr, p, o, events);
+    return { tracker: tr, events };
+  }
+
+  function bendStep(tr, p, o, events) {
+    const raw = Math.max(-o.gamakamRange, Math.min(o.gamakamRange, (tr.baseY - p.y) / o.gamakamPxPerSemitone));
+    const f = oneEuroStep(tr.filter, raw, p.t, o.oneEuro);
+    tr.filter = f.state;
+    if (Math.abs(f.value - tr.bend) > 0.005) { tr.bend = f.value; events.push({ type: 'bend', semitones: f.value }); }
+  }
+
+  // ---- zone slides ------------------------------------------------------------
+  /**
+   * One row of zone centres (slot order: index finger first) -> the row's
+   * fractional column and height at screen x. Between zones it interpolates;
+   * past the end zones it runs on at the row's mean spacing, level.
+   */
+  function rowAt(row, x) {
+    const pts = row.map((z, c) => ({ x: z.x, y: z.y, c })).sort((a, b) => a.x - b.x);
+    const a = pts[0], b = pts[pts.length - 1], span = b.x - a.x;
+    if (span < 1) return { c: a.c, y: a.y };
+    const slope = (b.c - a.c) / span;                 // columns per px (negative for a left hand)
+    if (x <= a.x) return { c: a.c + slope * (x - a.x), y: a.y };
+    if (x >= b.x) return { c: b.c + slope * (x - b.x), y: b.y };
+    for (let i = 1; i < pts.length; i++) {
+      const q = pts[i], r = pts[i - 1];
+      if (x <= q.x) { const u = q.x - r.x < 1 ? 0 : (x - r.x) / (q.x - r.x); return { c: r.c + u * (q.c - r.c), y: r.y + u * (q.y - r.y) }; }
     }
+    return { c: b.c, y: b.y };
+  }
+
+  /**
+   * The swara field: a point on the glass -> a slot coordinate s (lower Sa 0,
+   * Ri 1, Ga 2, Ma 3, upper Pa 4, Da 5, Ni 6, Sa' 7; past the row ends it runs
+   * on: -1 = lower Ni). Along a row it follows the zones; between the rows it
+   * blends the two rows by height (w: 0 at the lower row, 1 at the upper), so
+   * straight up from Sa passes Ri Ga Ma to Pa, while a straight diagonal from
+   * Pa down to Ma goes 4 -> 3 with nothing in between. A thin band next to
+   * each row (zoneDeadBand) ignores up/down wobble.
+   * geom: { lower: [4 x {x,y}], upper: [4 x {x,y}] }; rowLock: fixed w, or null.
+   */
+  function fieldAt(geom, x, y, o, rowLock) {
+    const L = rowAt(geom.lower, x), U = rowAt(geom.upper, x);
+    let w;
+    if (rowLock != null) w = rowLock;
+    else {
+      const gap = L.y - U.y, dz = o.zoneDeadBand;
+      w = gap < 20 ? (y < (L.y + U.y) / 2 ? 1 : 0) : Math.max(0, Math.min(1, ((L.y - y) / gap - dz) / (1 - 2 * dz)));
+    }
+    return { s: (1 - w) * L.c + w * (4 + U.c), w };
+  }
+
+  function emitZone(tr, why, t, events) {
+    events.push({ type: 'zone', slot: tr.k, dir: tr.dir || 0, stepMs: t - tr.lastStepT, why });
+    tr.lastStepT = t; tr.sounded = tr.k; tr.skip = null; tr.sliding = true;
+  }
+
+  /**
+   * The finger has moved onto slot tr.k going dir (+1 up, -1 down). Like a
+   * swipe keyboard with the raga as its dictionary: a swara passed on the way
+   * sounds if the raga uses it in that direction (arohanam going up,
+   * avarohanam going down). One the raga uses only the other way is skipped
+   * unless the finger turns back on it or rests there (then it was meant).
+   * Swaras the raga omits never sound. The note just played is not replayed.
+   */
+  function zoneStep(tr, dir, t, o, events) {
+    tr.sliding = true; tr.dir = dir;
+    const j = ((tr.k % 7) + 7) % 7;
+    const way = dir > 0 ? o.aro : o.avaro;
+    if (!way || way.includes(j)) {
+      tr.skip = null;
+      if (tr.k !== tr.sounded) emitZone(tr, 'pass', t, events);
+    } else if ((o.aro && o.aro.includes(j)) || (o.avaro && o.avaro.includes(j))) {
+      tr.skip = { k: tr.k, dir, ext: null, t };
+      events.push({ type: 'zone-skip', slot: tr.k });
+    } else tr.skip = null;
+  }
+
+  function flick(tr, sign, o, events) {
+    tr.octave = Math.max(o.octaveMin, Math.min(o.octaveMax, sign));
+    tr.state = 'shifted';
+    // the slide carries on from where the flick ended, in the new octave
+    if (o.geom && tr.px != null) tr.off = fieldAt(o.geom, tr.px, tr.py, o, rowLockOf(o)).s - tr.k;
+    events.push({ type: 'octave', octave: tr.octave });
+  }
+  const rowLockOf = o => (o.gamakam ? (o.startRow === 'upper' ? 1 : 0) : null);   // with pitch bend on, up/down bends instead of climbing
+
+  function zoneUpdate(tr, p, o, events, dt, dx, dy) {
+    const lock = rowLockOf(o), home = o.startRow === 'upper' ? 1 : 0;
+    if (tr.k == null) {
+      tr.k = o.startSlot; tr.sounded = o.startSlot; tr.skip = null;
+      tr.off = fieldAt(o.geom, tr.x0, tr.y0, o, lock).s - o.startSlot;   // the touched swara is exactly where it landed
+    }
+    if (tr.pt != null) {
+      tr.speed = Math.hypot(p.x - tr.px, p.y - tr.py) / Math.max(1, p.t - tr.pt);
+    }
+    tr.px = p.x; tr.py = p.y; tr.pt = p.t;
+    const f = fieldAt(o.geom, p.x, p.y, o, lock);
+
+    // 1) a quick vertical move right after landing: an octave flick, or (toward
+    //    the other half) maybe the start of a climb there. Wait to tell them apart.
+    if (tr.state === 'window' && dt <= o.swipeWindowMs && !tr.sliding
+        && Math.abs(dy) >= o.swipeThresholdPx && Math.abs(dy) >= o.swipeVerticality * Math.abs(dx)) {
+      const toward = home ? dy < 0 : dy > 0;
+      if (toward && lock == null) { tr.state = 'pending'; tr.pendingDir = Math.sign(dy); }
+      else flick(tr, Math.sign(dy), o, events);
+    }
+    if (tr.state === 'pending') {
+      if (Math.abs(f.w - home) >= o.climbFrac) { tr.state = 'held'; tr.baseY = p.y; events.push({ type: 'settle' }); }
+      else if (tr.speed != null && tr.speed < o.stopSpeed) { flick(tr, tr.pendingDir, o, events); return { tracker: tr, events }; }
+      else return { tracker: tr, events };
+    }
+    if ((tr.state === 'window' || tr.state === 'shifted') && dt > o.swipeWindowMs) { tr.state = 'held'; tr.baseY = p.y; events.push({ type: 'settle' }); }
+
+    // 2) walk the field: every slot crossed is a step (with hysteresis)
+    const s = f.s - tr.off, h = o.jaruHysteresis;
+    let moved = false;
+    while (s >= tr.k + 0.5 + h && tr.k < o.zoneMax) { tr.k++; zoneStep(tr, 1, p.t, o, events); moved = true; }
+    while (s <= tr.k - 0.5 - h && tr.k > o.zoneMin) { tr.k--; zoneStep(tr, -1, p.t, o, events); moved = true; }
+    const sk = tr.skip;
+    if (sk && sk.k === tr.k) {
+      if (sk.ext == null || moved) sk.ext = s;
+      else {
+        sk.ext = sk.dir > 0 ? Math.max(sk.ext, s) : Math.min(sk.ext, s);
+        const reached = (sk.ext - (sk.k - sk.dir * o.cornerReach)) * sk.dir >= 0;
+        if (reached && (sk.ext - s) * sk.dir >= o.cornerBack) emitZone(tr, 'corner', p.t, events);   // turned back here: it was meant
+      }
+    }
+    if (tr.state === 'held' && o.gamakam && !tr.sliding) bendStep(tr, p, o, events);
+    return { tracker: tr, events };
+  }
+
+  /**
+   * No movement events come while a finger rests, so the app calls this from
+   * a timer: a toward-flick that has stopped short of a climb is an octave
+   * flick, and resting on a skipped swara makes it sound. A climb has no time
+   * limit: a slow, steady move up from Sa still walks to Pa.
+   * t: on the touch events' clock.
+   */
+  function resolve(tr, t, opts) {
+    const o = withDefaults(opts), events = [];
+    tr = Object.assign({}, tr);
+    if (tr.state === 'pending' && t - (tr.pt != null ? tr.pt : tr.t0) >= o.stopMs) flick(tr, tr.pendingDir, o, events);
+    const still = t - (tr.pt != null ? tr.pt : tr.t0) >= o.stopMs || (tr.speed != null && tr.speed < o.stopSpeed);
+    if (tr.skip && tr.skip.k === tr.k && t - tr.skip.t >= o.dwellMs && still) emitZone(tr, 'dwell', t, events);   // resting there, not passing slowly
+    return { tracker: tr, events };
+  }
+  /** Finger lifted: a toward-flick still waiting was an octave flick. */
+  function lift(tr, t, opts) {
+    const o = withDefaults(opts), events = [];
+    tr = Object.assign({}, tr);
+    if (tr.state === 'pending') flick(tr, tr.pendingDir, o, events);
     return { tracker: tr, events };
   }
 
@@ -1415,7 +1600,7 @@ const Gestures = (() => {
     return { mode, glideMs: isFinite(glideMs) ? glideMs : o.jaruGlideMs };
   }
 
-  return { DEFAULTS, start, update, jaruStepsFor, oneEuroStep, fretsCrossed, slideArticulation };
+  return { DEFAULTS, start, update, resolve, lift, rowAt, fieldAt, jaruStepsFor, oneEuroStep, fretsCrossed, slideArticulation };
 })();
 /*@end gestures*/
 
@@ -2787,7 +2972,8 @@ const UI = (() => {
     { key: 'gestures.thumbJaru', label: 'Thumb = jaru key', type: 'check' },
     { key: 'gestures.jaruGlideMs', label: 'Jaru glide time', type: 'range', min: 60, max: 500, step: 10 },
     { key: 'gestures.slideNotes', label: 'Sliding a finger', type: 'select', options: () => [['auto', 'Run = each note, hold then slide = jaru'], ['pluck', 'Always pluck each note'], ['glide', 'Always glide (jaru)']] },
-    { key: 'gestures.jaruStepFactor', label: 'Slide distance per swara', type: 'range', min: 0.25, max: 1, step: 0.05 },
+    { key: 'gestures.slideMap', label: 'A slide plays', type: 'select', options: () => [['zones', 'The swaras it passes (both halves)'], ['steps', 'Fixed steps sideways']] },
+    { key: 'gestures.jaruStepFactor', label: 'Slide distance per swara (fixed steps)', type: 'range', min: 0.25, max: 1, step: 0.05 },
     { key: 'gestures.octaveMode', label: 'Octave flick', type: 'select', options: () => [['immediate-then-shift', 'Play, then shift'], ['wait-for-gesture', 'Wait for flick']] },
     { key: 'gestures.gamakam', label: 'Pitch bend (slide up/down)', type: 'check' },
     { key: 'layout.handedness', label: 'Hand', type: 'select', options: () => [['right', 'Right hand'], ['left', 'Left hand']] },
@@ -3008,7 +3194,7 @@ const UI = (() => {
 const App = (() => {
   const SETTINGS_KEY = 'jdg.settings.v1', SHAPE_KEY = 'jdg.shapes.v2', SEEN_KEY = 'jdg.seen.v1';
   const PERSISTED = ['audio.instrument', 'music.raga', 'music.tonic', 'music.missingSlot', 'audio.masterVolume', 'drone.enabled', 'drone.volume', 'drone.type', 'ui.water', 'ui.breathing', 'ui.breathsPerMin', 'ui.breathWords', 'ui.breathGlow', 'ui.hiRes',
-    'layout.handedness', 'gestures.octaveMode', 'gestures.thumbJaru', 'gestures.jaruGlideMs', 'gestures.slideNotes', 'gestures.jaruStepFactor', 'gestures.gamakam',
+    'layout.handedness', 'gestures.octaveMode', 'gestures.thumbJaru', 'gestures.jaruGlideMs', 'gestures.slideNotes', 'gestures.jaruStepFactor', 'gestures.slideMap', 'gestures.gamakam',
     'feedback.haptics', 'feedback.fretHaptic', 'feedback.fretClickSound', 'feedback.halfCue', 'feedback.edgeTick', 'feedback.cueVolume', 'ui.mode', 'ui.showZones', 'ui.dim', 'ui.debug', 'logging.persist',
     'learn.song', 'learn.strictOctave', 'learn.tempo'];
   const isTouchDevice = (navigator.maxTouchPoints || 0) > 0 || 'ontouchstart' in window;
@@ -3042,6 +3228,20 @@ const App = (() => {
     });
   };
   const thumbDown = () => spaceThumb || [...held.values()].some(e => e.kind === 'thumb');
+  // Zone slides: where both hand prints' fingers are, in slot order (index finger first)
+  function geomNow() {
+    if (!model) return null;
+    const row = h => Inference.FINGERS.map(f => ({ x: model.halves[h].zones[f].x, y: model.halves[h].zones[f].y }));
+    return { lower: row('lower'), upper: row('upper') };
+  }
+  let dirCache = { raga: null, d: null };
+  function dirSlots() {
+    if (dirCache.raga !== CONFIG.music.raga) dirCache = { raga: CONFIG.music.raga, d: Music.directionSlots(CONFIG.music.raga) };
+    return dirCache.d;
+  }
+  const entryOpts = e => Object.assign(gestOpts(e.half), {
+    geom: e.geom, startSlot: e.startSlot, startRow: e.half, aro: dirSlots().up, avaro: dirSlots().down,
+  });
 
   function recompute() {
     baseMidi = Music.tonicMidi(CONFIG.music.tonic, CONFIG.music.tonicOctave);
@@ -3153,6 +3353,8 @@ const App = (() => {
           id: p.id, kind: 'finger', half: r.half, finger: r.finger, slot: CONFIG.layout.halves[r.half][fi],
           voiceKey: 'f:' + r.finger, tracker: Gestures.start(p), octave: 0, jaruSteps: 0, played: false, bend: 0,
           dist: r.dist, confidence: r.confidence, x: p.x, y: p.y, rx: p.rx, ry: p.ry, t: p.t,
+          geom: geomNow(), startSlot: Music.SLOTS.indexOf(CONFIG.layout.halves[r.half][fi]),
+          tLast: p.t, wallLast: performance.now(), nextZoneAt: 0,
         };
         held.set(p.id, entry);
         if (jaruKey && thumbJaru(entry)) glided.push(entry);
@@ -3194,10 +3396,55 @@ const App = (() => {
     for (const p of points) {
       const e = held.get(p.id);
       if (!e || e.kind !== 'finger') continue;
-      const { tracker, events } = Gestures.update(e.tracker, p, gestOpts(e.half));
-      e.tracker = tracker;
+      const { tracker, events } = Gestures.update(e.tracker, p, entryOpts(e));
+      e.tracker = tracker; e.tLast = p.t; e.wallLast = performance.now(); e.lx = p.x; e.ly = p.y;
       for (const ev of events) handleGesture(e, ev, p);
+      // a toward-flick waits to see whether it becomes a climb; if the finger stops (no more moves), it was a flick
+      if (tracker.state === 'pending') armPending(e);
     }
+  }
+  function armPending(e) {
+    clearTimeout(e.pendTimer);
+    e.pendTimer = setTimeout(() => { e.pendTimer = null; resolveEntry(e); }, Gestures.DEFAULTS.stopMs + 5);
+  }
+  /** Timer path for a resting finger (no move events come): see Gestures.resolve. */
+  function resolveEntry(e) {
+    if (held.get(e.id) !== e) return;
+    const t = e.tLast + (performance.now() - e.wallLast);     // on the touch events' clock
+    const { tracker, events } = Gestures.resolve(e.tracker, t, entryOpts(e));
+    e.tracker = tracker;
+    const p = { x: e.lx != null ? e.lx : e.x, y: e.ly != null ? e.ly : e.y, t };
+    for (const ev of events) handleGesture(e, ev, p);
+    if (tracker.state === 'pending') armPending(e);
+    else if (tracker.skip && tracker.skip.k === tracker.k) { clearTimeout(e.dwellTimer); e.dwellTimer = setTimeout(() => resolveEntry(e), Gestures.DEFAULTS.stopMs + 5); }
+  }
+
+  // ---- zone slides -------------------------------------------------------------
+  /** Semitones above middle Sa for slot k of a zone slide (0 = Sa ... 7 = Sa'), or null if the raga omits it. */
+  function slotSemi(e, k) {
+    const o = Math.floor(k / 7), j = k - 7 * o;
+    const r = Music.resolveSlot(CONFIG.music.raga, Music.SLOTS[j], 'disable');
+    return r ? r.semi + 12 * (o + e.octave) : null;
+  }
+  /**
+   * Swaras passed within one movement event (a fast swish, or the catch-up when
+   * a climb is recognised) are spread fillGapMs apart, in order, so each speaks.
+   * A queued swara is dropped if the finger has lifted meanwhile.
+   */
+  function queueZone(e, ev, p) {
+    const now = performance.now(), at = Math.max(now, e.nextZoneAt || 0);
+    e.nextZoneAt = at + CONFIG.gestures.fillGapMs;
+    if (at <= now + 1) zoneNote(e, ev, p);
+    else setTimeout(() => { if (held.get(e.id) === e) zoneNote(e, ev, p); }, at - now);
+  }
+  function zoneNote(e, ev, p) {
+    if (!e.played) { clearTimeout(e.timer); if (sound(e)) afterSound(e, null); }
+    const semi = slotSemi(e, ev.slot);
+    if (semi == null) return;
+    e.pitchSemi = semi;
+    e.label = Music.labelOf(CONFIG.music.raga, semi);
+    e.midi = baseMidi + semi;
+    slideSound(e, e.midi, ev.stepMs, p, { slot: ev.slot, dir: ev.dir, why: ev.why });
   }
 
   function handleGesture(e, ev, p) {
@@ -3224,26 +3471,13 @@ const App = (() => {
       const midi = pitchOf(e);
       if (midi == null) return;
       e.midi = midi;
-      Feedback.fret(isMarker(e.pitchSemi));
-      if (!e.voiceKey) return;   // another touch has taken this finger's string
-      const G = CONFIG.gestures, inst = CONFIG.instruments[CONFIG.audio.instrument] || {};
-      const art = Gestures.slideArticulation(ev.stepMs, Object.assign({}, G, { sustained: inst.envelope === 'sustained' }));
-      let ok;
-      if (art.mode === 'pluck') {
-        AudioEngine.noteOn(e.voiceKey, midi, G.slidePluckVelocity);
-        for (const o of held.values()) if (o !== e && o.voiceKey === e.voiceKey) o.voiceKey = null;
-        ok = true;
-      } else ok = AudioEngine.glide(e.voiceKey, midi, art.glideMs / 1000);
-      if (ok) {
-        lastVoiceKey = e.voiceKey;
-        const gesture = art.mode === 'pluck' ? 'slide-note' : 'slide-jaru';
-        UI.ripple(p.x, p.y, (art.mode === 'pluck' ? '' : '⌒') + e.label);
-        lastText = `${art.mode === 'pluck' ? 'slide note' : 'slide jaru'} -> ${e.label} (${e.finger}, ${ev.steps > 0 ? '+' : ''}${ev.steps}, ${isFinite(ev.stepMs) ? Math.round(ev.stepMs) + 'ms' : 'slow'})`;
-        Log.log('jaru', { id: e.id, finger: e.finger, swara: e.label, octave: e.octave, half: e.half, gesture,
-          steps: ev.steps, stepMs: isFinite(ev.stepMs) ? Math.round(ev.stepMs) : null, glideMs: art.mode === 'glide' ? Math.round(art.glideMs) : null,
-          x: Math.round(p.x), y: Math.round(p.y) });
-        Learn.played(e.pitchSemi, e.id);
-      }
+      slideSound(e, midi, ev.stepMs, p, { steps: ev.steps });
+    } else if (ev.type === 'zone') {
+      queueZone(e, ev, p);
+    } else if (ev.type === 'zone-skip') {
+      // a swara the raga skips this way: it sounds only if the finger rests on it
+      clearTimeout(e.dwellTimer);
+      e.dwellTimer = setTimeout(() => resolveEntry(e), CONFIG.gestures.dwellMs + 5);
     } else if (ev.type === 'bend') {
       if (e.voiceKey) AudioEngine.setBend(e.voiceKey, ev.semitones);
       for (const k of Gestures.fretsCrossed(e.bend || 0, ev.semitones)) Feedback.fret(isMarker((e.pitchSemi || 0) + k));
@@ -3255,12 +3489,63 @@ const App = (() => {
     }
   }
 
+  /** A slide moved this finger's note to midi: pluck or glide it, tick the fret, show and log it. */
+  function slideSound(e, midi, stepMs, p, info) {
+    Feedback.fret(isMarker(e.pitchSemi));
+    if (!e.voiceKey) return;   // another touch has taken this finger's string
+    const G = CONFIG.gestures, inst = CONFIG.instruments[CONFIG.audio.instrument] || {};
+    const art = Gestures.slideArticulation(stepMs, Object.assign({}, G, { sustained: inst.envelope === 'sustained' }));
+    let ok;
+    if (art.mode === 'pluck') {
+      AudioEngine.noteOn(e.voiceKey, midi, G.slidePluckVelocity);
+      for (const o of held.values()) if (o !== e && o.voiceKey === e.voiceKey) o.voiceKey = null;
+      ok = true;
+    } else ok = AudioEngine.glide(e.voiceKey, midi, art.glideMs / 1000);
+    if (!ok) return;
+    lastVoiceKey = e.voiceKey;
+    const gesture = art.mode === 'pluck' ? 'slide-note' : 'slide-jaru';
+    const where = info.slot != null ? `slot ${info.slot}${info.why && info.why !== 'pass' ? ', ' + info.why : ''}` : `${info.steps > 0 ? '+' : ''}${info.steps}`;
+    UI.ripple(p.x, p.y, (art.mode === 'pluck' ? '' : '⌒') + e.label);
+    lastText = `${art.mode === 'pluck' ? 'slide note' : 'slide jaru'} -> ${e.label} (${e.finger}, ${where}, ${isFinite(stepMs) ? Math.round(stepMs) + 'ms' : 'slow'})`;
+    Log.log('jaru', Object.assign({ id: e.id, finger: e.finger, swara: e.label, octave: e.octave, half: e.half, gesture,
+      stepMs: isFinite(stepMs) ? Math.round(stepMs) : null, glideMs: art.mode === 'glide' ? Math.round(art.glideMs) : null,
+      x: Math.round(p.x), y: Math.round(p.y) }, info));
+    Learn.played(e.pitchSemi, e.id);
+  }
+
+  /**
+   * The system has taken the touches (swipe up to the app switcher, a call,
+   * the notification shade). iOS doesn't always send touchcancel then, so lift
+   * every finger still down: no note is left sounding, no timer left running.
+   */
+  function releaseAll() {
+    const pts = [...Input.live.values()];
+    Input.live.clear();
+    if (pts.length) { try { onUp(pts); Surface.up(pts); } catch (err) { console.warn(err); } }
+    for (const e of held.values()) {
+      if (e.kind !== 'finger') continue;
+      clearEntryTimers(e);
+      if (e.voiceKey) AudioEngine.noteOff(e.voiceKey);
+    }
+    held.clear();
+    spaceThumb = false;
+  }
+
+  function clearEntryTimers(e) { clearTimeout(e.timer); clearTimeout(e.pendTimer); clearTimeout(e.dwellTimer); e.pendTimer = null; }
+
   function onUp(points) {
     if (phase === 'calibrate') return Calib.up(points);
     for (const p of points) {
       const e = held.get(p.id);
       held.delete(p.id);
       if (!e) continue;
+      if (e.kind === 'finger' && e.tracker && e.tracker.state === 'pending') {
+        // lifted while a toward-flick was undecided: it was an octave flick
+        const r = Gestures.lift(e.tracker, p.t, entryOpts(e));
+        e.tracker = r.tracker;
+        for (const ev of r.events) handleGesture(e, ev, p);
+      }
+      if (e.kind === 'finger') clearEntryTimers(e);
       if (e.kind === 'finger' && !e.played) { clearTimeout(e.timer); if (sound(e)) afterSound(e, null); }
       if (e.kind === 'finger') {
         if (e.voiceKey) AudioEngine.noteOff(e.voiceKey); // flute stops; mandolin rings on
@@ -3574,8 +3859,11 @@ const App = (() => {
     beginEl.addEventListener('touchend', go, { passive: false });
     beginEl.addEventListener('click', go);
     document.addEventListener('visibilitychange', () => {
-      if (!document.hidden && phase !== 'begin') { AudioEngine.ensureRunning(); Feedback.keepAwake(); }
+      if (document.hidden) releaseAll();
+      else if (phase !== 'begin') { AudioEngine.ensureRunning(); Feedback.keepAwake(); }
     });
+    window.addEventListener('pagehide', releaseAll);
+    window.JDG_onPause = releaseAll;    // the iPhone app calls this when it stops being active (app switcher, call)
     let lastW = innerWidth;
     window.addEventListener('resize', () => { if (Math.abs(innerWidth - lastW) > 40) { lastW = innerWidth; rebuildModel(); } });
   }

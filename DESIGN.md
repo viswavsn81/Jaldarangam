@@ -40,6 +40,14 @@ hand never searches the layout.
      grid. The cost is measured below.
    - **Breathing** is now a whole-screen colour that comes in and goes out (no disc).
    - **Violin** samples (University of Iowa MIS) with sustain loops.
+11. v0.6:
+   - **Zone slides:** a slide plays every raga swara it passes, over both halves (Sa up to
+     Pa = S R G M P).
+   - **Swish phrases** across the halves (N D P → M G), with the arohanam and avarohanam as
+     the dictionary.
+   - **iPhone app:** the first swipe up from the bottom edge should now go to the instrument,
+     not the app switcher (native change; to verify on the phone). Held notes are released
+     when the app is paused.
 
 ## Code structure
 `index.html` holds every section in order: CONFIG → MUSIC → SONGS → INFERENCE → GESTURES → AUDIO →
@@ -188,8 +196,49 @@ by finger, so re-striking a finger replaces only that finger's note.
     it sounds like the same string re-tuned, not a second pluck.
   - `wait-for-gesture`: silent until a swipe, the end of the 250 ms window, or lift. This
     trades latency for a single clean note; compare by feel.
-- **Slide jaru and slide phrases:** while a finger is held, horizontal movement (|dx| ≥ |dy|
-  to start) moves its note to a neighbouring **raga swara**. Once a slide has begun it
+- **Zone slides (v0.6, default, `slideMap: 'zones'`):** a sliding finger plays the raga
+  swaras of the places it passes, over both halves (`Gestures.fieldAt`, tests in
+  `tests/zones.test.mjs`).
+  - **The swara field:** both hand prints are two rows of keys. A point maps to a slot
+    coordinate *s*: lower Sa 0, Ri 1, Ga 2, Ma 3, upper Pa 4, Da 5, Ni 6, Sa' 7.
+    - Along a row, *s* interpolates between the zone centres. Past the ends it runs on at
+      the row's spacing (left of Sa = −1 = lower Ni).
+    - Between the rows it blends the two rows by height:
+      *s* = (1 − w)·row_lower(x) + w·(4 + row_upper(x)), with w 0 at the lower row and 1 at
+      the upper.
+      - So straight up from Sa walks 0 → 4 (S R G M P).
+      - A straight diagonal from Pa (top, left) to Ma (bottom, right) goes 4 → 3 with
+        nothing in between, because the blend is linear in both directions. That is what
+        makes swishes across the halves work.
+    - A band of 10% of the row gap next to each row ignores up/down wobble.
+    - The touched swara is exactly where the finger landed: *s* is offset so the start =
+      the finger's slot.
+  - **Steps:** a slot is entered at ±(0.5 + 0.15) from the current one (hysteresis). Every
+    slot crossed is a step, so a jump fills in all the swaras between.
+  - **Raga as dictionary (`Music.directionSlots`):**
+    - Going up, a passed slot sounds if it is in the arohanam; going down, the avarohanam.
+      Vakra turns can't be a straight run, so a swara touched only in a turn is left out of
+      that direction (`aroSkip`/`avaroSkip`): Malahari's Ga on the way up, Ritigowla's Pa.
+    - A swara the raga uses only the other way sounds if the finger **turns back on it**
+      after getting within 0.25 of its place (corner), or **rests** there (stopped ≥ 140 ms,
+      by timer). This is the swipe keyboard's corner/dwell rule.
+    - Swaras the raga omits never sound. The note still sounding is not replayed.
+  - **Timing:** steps play as the finger crosses them. Several crossed in one move event
+    (a fast swish, or a climb's catch-up) are spread 22 ms apart, in order. A queued step is
+    dropped if the finger has lifted.
+  - **Octave flick vs climb:**
+    - A vertical flick **away** from the other half is an octave flick at once.
+    - A flick **toward** it waits. Past 40% of the way to the other row (≈ 80 px on a phone)
+      it is a climb, and the swaras so far play quickly. If the finger stops (< 0.15 px/ms,
+      or no move for 60 ms) or lifts first, it is an octave flick.
+    - A climb has no time limit, so a slow move up from Sa still walks to Pa.
+    - In *play, then shift* mode the first note has already sounded, so only the octave
+      shift waits.
+  - With pitch bend on, vertical moves bend; climbing to the other half is off.
+  - Run or jaru, frets, logging and the lesson work as for the fixed-step slide below.
+    Steps are logged with their slot and why they sounded (pass / corner / dwell).
+- **Fixed-step slide (v0.2–0.5, `slideMap: 'steps'`):** while a finger is held, horizontal
+  movement (|dx| ≥ |dy| to start) moves its note to a neighbouring **raga swara**. Once a slide has begun it
   follows only the sideways position, so a fast run that wanders up or down keeps going.
   - Right = up one swara, left = down one swara: Ri + right → Ga, Ni + left → Da. For a left
     hand it is mirrored (toward the little finger = up).
@@ -429,8 +478,14 @@ gamakaProfile: {
   success/error notifications.
 - **Audio:** session category `.playback` (ignores the silent switch), 5 ms preferred I/O
   buffer.
-- **Screen:** idle timer disabled; landscape only; status bar and home indicator hidden; edge
-  gestures deferred.
+- **Screen:** idle timer disabled; landscape only; status bar hidden; edge gestures deferred.
+  - v0.6: the home indicator is no longer auto-hidden. iOS ignores the edge deferral while
+    it is, so a finger swiping up from the bottom half opened the app switcher. Now the
+    first swipe from an edge goes to the page.
+  - When the app stops being active it calls `JDG_onPause()`, and the page lifts every held
+    finger (`releaseAll`; also on `visibilitychange` and `pagehide`). iOS doesn't always
+    send `touchcancel` when the system takes a touch, which could leave a violin or flute
+    note sounding and timers running.
 - **Signing:** with a free Apple ID (Personal Team) an install lasts 7 days. See
   `ios/README.md`.
 
