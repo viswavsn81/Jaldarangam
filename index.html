@@ -48,11 +48,38 @@ body.dim #divider { display: none; }
   text-align: center; padding: 24px; background: var(--bg);
 }
 .screen[hidden] { display: none; }
-#begin h1 { font-weight: 300; letter-spacing: 0.12em; font-size: 28px; margin: 0 0 12px; color: var(--accent); }
-#begin .tap { font-size: 20px; font-weight: 300; margin: 10px 0 18px; }
-#begin p { margin: 4px 0; color: var(--fg-dim); max-width: 36em; font-size: 13px; }
-#begin #loadStatus { margin-top: 14px; font-size: 12px; }
+#water { position: absolute; display: block; pointer-events: none; image-rendering: auto; }
+#begin { padding: max(14px, env(safe-area-inset-top)) max(24px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left)); }
+#begin .guide { display: flex; align-items: center; gap: clamp(16px, 4vw, 44px); width: 100%; max-width: 980px; }
+#begin .art { flex: 0 0 auto; width: min(42vw, 420px); }
+#begin svg { width: 100%; height: auto; overflow: visible; display: block; }
+#begin svg .dev { fill: #07090c; stroke: rgba(185,180,168,0.3); stroke-width: 1.5; }
+#begin svg .mid { stroke: rgba(185,180,168,0.18); stroke-width: 1; stroke-dasharray: 4 5; }
+#begin svg .half { fill: rgba(185,180,168,0.35); font-size: 11px; letter-spacing: 0.04em; }
+#begin svg .palm { fill: rgba(185,180,168,0.07); stroke: rgba(185,180,168,0.12); }
+#begin svg .finger { stroke: rgba(185,180,168,0.16); stroke-width: 15; stroke-linecap: round; }
+#begin svg .dot { fill: #c9a86a; opacity: 0; }
+#begin svg .ring { fill: none; stroke: #c9a86a; stroke-width: 1.2; opacity: 0; }
+#begin svg .lbl { fill: #e0c98f; font-size: 13px; font-weight: 500; opacity: 0; }
+#guideCap { text-align: center; color: var(--fg-dim); font-size: 12px; margin-top: 8px; min-height: 1.4em; }
+#begin .steps { flex: 1 1 auto; text-align: left; min-width: 0; }
+#begin h1 { font-weight: 300; letter-spacing: 0.12em; font-size: 24px; margin: 0 0 6px; color: var(--accent); }
+#begin ol { margin: 0; padding-left: 1.2em; font-size: 14px; color: var(--fg); }
+#begin li { margin: 3px 0; }
+#begin li b { color: #e0c98f; font-weight: 500; }
+#begin .tap { font-size: 18px; font-weight: 300; margin: 10px 0 4px; color: var(--accent); animation: pulse 2.4s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: 0.45; } }
+#begin p { margin: 2px 0; color: var(--fg-dim); font-size: 12px; }
 #begin #dataNote { color: var(--fg); }
+@media (max-height: 430px) {
+  #begin h1 { font-size: 19px; margin-bottom: 2px; }
+  #begin ol { font-size: 12.5px; line-height: 1.32; }
+  #begin li { margin: 1px 0; }
+  #begin .tap { font-size: 16px; margin-top: 6px; }
+  #begin p { font-size: 11px; }
+  #guideCap { font-size: 11px; }
+}
+#menu .val { margin-left: auto; color: var(--fg-dim); font-size: 12px; }
 #rotate { z-index: 30; display: none; }
 @media (orientation: portrait) { #rotate { display: flex; } }
 #rotate .icon { font-size: 40px; margin-bottom: 12px; transform: rotate(90deg); }
@@ -100,6 +127,7 @@ body.dim #gear { opacity: 0.15; font-size: 15px; }
 <body>
 
 <div id="stage">
+  <canvas id="water"></canvas>
   <canvas id="viz"></canvas>
   <div id="divider"></div>
 </div>
@@ -140,14 +168,31 @@ body.dim #gear { opacity: 0.15; font-size: 15px; }
 </div>
 
 <div id="begin" class="screen">
-  <h1>JALADARANGAM</h1>
-  <div class="tap">Tap anywhere to begin</div>
-  <p>Lay the device flat in landscape. Rest one hand on it. Each finger is a swara, wherever it lands:
-    Sa Ri Ga Ma on the bottom half, Pa Da Ni Sa' on the top half.</p>
-  <p>iPhone/iPad: the ring/silent switch can mute web audio. If you hear nothing, flip it to ring.</p>
-  <p id="dataNote" hidden>Your play data is recorded only on this device and never sent anywhere.
-    You can export or clear it from the gear menu.</p>
-  <p id="loadStatus">preparing sounds…</p>
+  <div class="guide">
+    <div class="art">
+      <svg id="guideSvg" viewBox="0 0 300 190" aria-hidden="true">
+        <rect class="dev" x="8" y="6" width="284" height="178" rx="18"/>
+        <line class="mid" x1="30" y1="95" x2="270" y2="95"/>
+        <text class="half" x="282" y="176" text-anchor="end">Sa Ri Ga Ma</text>
+        <text class="half" x="282" y="22" text-anchor="end">Pa Da Ni Sa'</text>
+      </svg>
+      <div id="guideCap"></div>
+    </div>
+    <div class="steps">
+      <h1>JALADARANGAM</h1>
+      <ol>
+        <li>Lay the phone <b>flat, sideways</b>, and sit at its long edge.</li>
+        <li>Use <b>all four fingers</b>: index, middle, ring and little. Each finger is a swara, wherever it lands.</li>
+        <li>Bottom half: <b>Sa Ri Ga Ma</b>. Top half: <b>Pa Da Ni Sa'</b>.</li>
+        <li>First time: rest your four fingers on each half and <b>hold still</b> for a second, so it learns your hand.</li>
+        <li>Tap to play. Flick up or down for the octave. Slide sideways for jaru and fast phrases.</li>
+      </ol>
+      <div class="tap">Tap anywhere to begin</div>
+      <p id="silentNote">No sound? Flip the ring/silent switch to ring.</p>
+      <p id="dataNote" hidden>Your play data stays on this device and is never sent anywhere.</p>
+      <p id="loadStatus">preparing sounds…</p>
+    </div>
+  </div>
 </div>
 
 <div id="rotate" class="screen">
@@ -224,7 +269,7 @@ const CONFIG = {
     swipeVerticality: 1.2,      // |dy| must be >= this x |dx|
     crossfadeMs: 30,
     // Jaru (glide to another swara without a new pluck, as on the hardware prototype)
-    thumbJaru: true,            // thumb on the glass = the hardware's gamakam key
+    thumbJaru: false,           // thumb on the glass = the hardware's gamakam key (off until debugged; calibration then needs 4 fingers)
     jaruGlideMs: 200,           // hardware prototype: JARU_GLIDE_SECONDS = 0.2
     jaruStepFactor: 0.5,        // sideways slide per swara step, x finger spacing
     jaruMinStepPx: 24,
@@ -262,7 +307,12 @@ const CONFIG = {
       peak: 0.6,
     },
   },
-  drone: { enabled: false, volume: 0.3 },
+  drone: {
+    enabled: false, volume: 0.3,
+    type: 'tanpura',           // 'tanpura' (recording) | 'synth'
+    // The player's own tanpura recording (Sa = C4), cut to a seamless 6-cycle loop by tools/prepare_tanpura.py.
+    tanpura: { url: 'samples/drone/tanpura_C.wav', saMidi: 60 },
+  },
   feedback: {
     haptics: true,
     hapticNoteMs: 8,
@@ -281,6 +331,9 @@ const CONFIG = {
     cueVolume: 0.5,
   },
   ui: {
+    water: true,            // the screen is a water surface: touches make ripples
+    breathing: false,       // breathing guide: a soft light that swells (in) and fades (out)
+    breathsPerMin: 6,       // breathing guide speed
     mode: 'eyes-free',      // 'eyes-free' | 'visual'
     showZones: false,
     dim: false,
@@ -1254,9 +1307,44 @@ const AudioEngine = (() => {
   }
   function setCueVolume(x) { if (cueBus) cueBus.gain.value = x; }
 
-  // ---- Drone (soft Sa + Pa + low Sa) -----------------------------------------
+  // ---- Drone: tanpura recording (looped, re-pitched to Sa), or soft synth Sa + Pa + low Sa ----
+  let tanpura = null, tanpuraLoading = null, droneToken = 0;
+  function loadTanpura() {
+    if (tanpura) return Promise.resolve(tanpura);
+    if (!tanpuraLoading) {
+      tanpuraLoading = fetch(CONFIG.drone.tanpura.url).then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.arrayBuffer(); })
+        .then(decode).then(b => (tanpura = b)).catch(e => { tanpuraLoading = null; throw e; });
+    }
+    return tanpuraLoading;
+  }
+  function fadeDroneIn() {
+    const now = ctx.currentTime;
+    droneBus.gain.cancelScheduledValues(now);
+    droneBus.gain.setValueAtTime(droneBus.gain.value, now);
+    droneBus.gain.linearRampToValueAtTime(CONFIG.drone.volume, now + 1.5);
+  }
   function droneStart(saMidi) {
     droneStop(true);
+    const token = ++droneToken;
+    if (CONFIG.drone.type === 'tanpura' && location.protocol !== 'file:') {
+      loadTanpura().then(buf => {
+        if (token !== droneToken) return;           // stopped or restarted meanwhile
+        // Shift the recording to the chosen Sa by the smallest interval (-6..+5 semitones).
+        let shift = ((saMidi - CONFIG.drone.tanpura.saMidi) % 12 + 12) % 12;
+        if (shift > 5) shift -= 12;
+        const src = ctx.createBufferSource();
+        src.buffer = buf; src.loop = true;
+        src.playbackRate.value = Math.pow(2, shift / 12);
+        src.connect(droneBus);
+        src.start(ctx.currentTime + 0.02);
+        drone = { oscs: [src] };
+        fadeDroneIn();
+      }).catch(() => { if (token === droneToken) synthDrone(saMidi); });
+      return;
+    }
+    synthDrone(saMidi);
+  }
+  function synthDrone(saMidi) {
     const now = ctx.currentTime;
     const lp = ctx.createBiquadFilter();
     lp.type = 'lowpass'; lp.frequency.value = 900; lp.Q.value = 0.3;
@@ -1273,12 +1361,11 @@ const AudioEngine = (() => {
         oscs.push(o);
       }
     }
-    droneBus.gain.cancelScheduledValues(now);
-    droneBus.gain.setValueAtTime(droneBus.gain.value, now);
-    droneBus.gain.linearRampToValueAtTime(CONFIG.drone.volume, now + 1.5);
     drone = { oscs, lp };
+    fadeDroneIn();
   }
   function droneStop(immediate) {
+    droneToken++;
     if (!drone) return;
     const now = ctx.currentTime, d = drone, t = immediate ? 0.05 : 1.0;
     droneBus.gain.cancelScheduledValues(now);
@@ -1315,11 +1402,19 @@ const AudioEngine = (() => {
    ===================================================================== */
 const Feedback = (() => {
   const F = CONFIG.feedback;
-  const canVibrate = typeof navigator.vibrate === 'function';
+  // In the iPhone app (ios/), the page talks to the native Taptic Engine through this bridge.
+  const bridge = (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.jdg) || null;
+  const canVibrate = !!bridge || typeof navigator.vibrate === 'function';
+  function native(msg) { try { bridge.postMessage(msg); } catch (e) {} }
   const hz = semi => Music.midiToHz(Music.tonicMidi(CONFIG.music.tonic, CONFIG.music.tonicOctave) + semi);
   let wakeLock = null;
 
-  function vibrate(pattern) { if (F.haptics && canVibrate) { try { navigator.vibrate(pattern); } catch (e) {} } }
+  // pattern: Android vibration (ms or [on, off, on...]); nat: the native-app equivalent.
+  function vibrate(pattern, nat) {
+    if (!F.haptics || !canVibrate) return;
+    if (bridge) native(nat || { kind: 'impact', style: 'light', intensity: 0.6 });
+    else { try { navigator.vibrate(pattern); } catch (e) {} }
+  }
 
   // iPhone (iOS 18+): Safari has no Vibration API, but toggling a native
   // <input type=checkbox switch> plays the system's light haptic. Clicking its
@@ -1347,6 +1442,7 @@ const Feedback = (() => {
   function testFret() {
     lastFret = 0;
     fret(true);
+    if (bridge) return F.fretHaptic ? 'iPhone app: fret haptic sent (a strong one, as on Sa/Pa). Felt it? Then frets work while sliding too. Nothing? Check Settings → Sounds & Haptics → System Haptics.' : 'Vibration is off in settings.';
     if (canVibrate) return F.fretHaptic ? 'Vibration sent (Android). Feel it? If not, check the phone\'s vibration settings.' : 'Vibration is off in settings.';
     if (/iPhone/.test(navigator.userAgent)) return F.fretHaptic
       ? 'iPhone haptic sent (two ticks). Felt them? Then frets work. Not felt: this iOS version does not give web pages haptics (needs iOS 18+, and Settings → Sounds & Haptics → System Haptics on). The click sound is optional.'
@@ -1361,7 +1457,8 @@ const Feedback = (() => {
     if (now - lastFret < F.fretMinGapMs) return;
     lastFret = now;
     if (F.fretHaptic) {
-      if (canVibrate) { try { navigator.vibrate(strong ? F.fretHapticStrongMs : F.fretHapticMs); } catch (e) {} }
+      if (bridge) native({ kind: 'impact', style: strong ? 'medium' : 'light', intensity: strong ? 1 : 0.75 });
+      else if (canVibrate) { try { navigator.vibrate(strong ? F.fretHapticStrongMs : F.fretHapticMs); } catch (e) {} }
       else if (isIOS) { iosTick(); if (strong) setTimeout(iosTick, 70); }
     }
     if (clickOn()) {
@@ -1374,23 +1471,23 @@ const Feedback = (() => {
   // middle octave (Sa Ri Ga Pa Da), top half an octave higher, so the two
   // steps sound different with eyes closed.
   const REG = [0, 2, 4, 7, 9];
-  function registered(i, stage) { AudioEngine.tone(hz(REG[Math.min(i, 4)] + (stage ? 12 : 0)), 0.35, 0.35, { attack: 0.015 }); vibrate(10); }
+  function registered(i, stage) { AudioEngine.tone(hz(REG[Math.min(i, 4)] + (stage ? 12 : 0)), 0.35, 0.35, { attack: 0.015 }); vibrate(10, { kind: 'impact', style: 'light', intensity: 0.8 }); }
   function stageOk() {
     AudioEngine.tone(hz(0), 1.0, 0.25, { attack: 0.05, type: 'triangle' });
     AudioEngine.tone(hz(7), 1.0, 0.22, { attack: 0.05, delay: 0.1, type: 'triangle' });
-    vibrate([20, 60, 20]);
+    vibrate([20, 60, 20], { kind: 'notify', type: 'success' });
   }
   function calibOk() {
     for (const [s, d] of [[0, 0], [7, 0.08], [12, 0.16], [19, 0.24]]) AudioEngine.tone(hz(s), 1.8, 0.24, { attack: 0.08, delay: d, type: 'triangle' });
-    vibrate(F.hapticCalibOk);
+    vibrate(F.hapticCalibOk, { kind: 'notify', type: 'success' });
   }
   // Phone speakers barely reproduce < 300 Hz, so "low" cues sit around the middle octave.
   function calibFail() {
     AudioEngine.tone(hz(0), 0.8, 0.3, { attack: 0.04, glideTo: hz(-2), type: 'triangle' });
     AudioEngine.tone(hz(-12), 0.8, 0.25, { attack: 0.04, glideTo: hz(-14), type: 'triangle' });
-    vibrate(F.hapticCalibFail);
+    vibrate(F.hapticCalibFail, { kind: 'notify', type: 'error' });
   }
-  function note() { vibrate(F.hapticNoteMs); }
+  function note() { vibrate(F.hapticNoteMs, { kind: 'impact', style: 'soft', intensity: 0.5 }); }
   function edge() { if (F.edgeTick) AudioEngine.tone(hz(-5), 0.06, 0.12, { attack: 0.003, type: 'triangle' }); }
   function halfChanged(half) {
     if (!F.halfCue) return;
@@ -1408,7 +1505,7 @@ const Feedback = (() => {
     } catch (e) { wakeLock = null; }
   }
 
-  return { canVibrate, isIOS, testFret, registered, stageOk, calibOk, calibFail, note, edge, fret, halfChanged, keepAwake, get awake() { return !!wakeLock; } };
+  return { canVibrate, isIOS, testFret, isApp: !!bridge, registered, stageOk, calibOk, calibFail, note, edge, fret, halfChanged, keepAwake, get awake() { return !!wakeLock; } };
 })();
 
 /* =====================================================================
@@ -1523,6 +1620,198 @@ const Input = (() => {
 })();
 
 /* =====================================================================
+   WATER & BREATH (the screen as a calm water surface)
+   A small height-field water simulation (wave equation on a coarse grid,
+   ~170 cells across) drawn into a tiny canvas that the browser scales up
+   smoothly. Touches drop ripples; slides leave a wake. The breathing guide
+   is a soft light under the water that swells (breathe in) and fades
+   (breathe out) at the chosen breaths per minute. Runs only while something
+   moves, so an idle screen costs nothing.
+   ===================================================================== */
+const Surface = (() => {
+  const canvas = document.getElementById('water');
+  const g = canvas.getContext('2d', { alpha: false });
+  let cols = 0, rows = 0, cell = 6, cur = null, prev = null, img = null, radial = null;
+  let running = false, energy = 0, lastT = 0, breath = 0, breathLevel = 0, blank = false;
+  const lastDrop = new Map();
+  const BASE = [3, 7, 11];               // deep water, nearly black
+
+  function resize() {
+    const W = innerWidth, H = innerHeight;
+    cell = Math.max(4, Math.round(Math.max(W, H) / 170));
+    cols = Math.ceil(W / cell) + 2; rows = Math.ceil(H / cell) + 2;   // one hidden cell of border all round
+    canvas.width = cols; canvas.height = rows;
+    Object.assign(canvas.style, { width: cols * cell + 'px', height: rows * cell + 'px', left: -cell + 'px', top: -cell + 'px' });
+    cur = new Float32Array(cols * rows); prev = new Float32Array(cols * rows);
+    img = g.createImageData(cols, rows);
+    radial = new Float32Array(cols * rows);
+    const cx = cols / 2, cy = rows / 2, R = Math.hypot(cx, cy);
+    for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) radial[y * cols + x] = Math.hypot(x - cx, (y - cy) * 1.25) / R;
+    blank = false; paint(); wake();
+  }
+
+  function step() {
+    const c = cols, damp = 0.984;
+    let e = 0;
+    for (let y = 1; y < rows - 1; y++) {
+      let i = y * c + 1;
+      for (let x = 1; x < c - 1; x++, i++) {
+        const v = ((cur[i - 1] + cur[i + 1] + cur[i - c] + cur[i + c]) * 0.5 - prev[i]) * damp;
+        prev[i] = v; e += v < 0 ? -v : v;
+      }
+    }
+    const t = cur; cur = prev; prev = t;
+    energy = e / (c * rows);
+  }
+
+  function drop(px, py, amp, radius) {
+    if (!cur) return;
+    const gx = (px + cell) / cell, gy = (py + cell) / cell, r = radius || 2.4, R = Math.ceil(r);
+    for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) {
+      const x = Math.round(gx) + dx, y = Math.round(gy) + dy;
+      if (x < 1 || y < 1 || x >= cols - 1 || y >= rows - 1) continue;
+      const d = Math.hypot(x - gx, y - gy);
+      if (d < r) cur[y * cols + x] -= amp * 0.5 * (1 + Math.cos(Math.PI * d / r));
+    }
+    energy = Math.max(energy, 1);
+    wake();
+  }
+
+  function paint() {
+    const d = img.data, c = cols, water = waterOn();
+    // breathing light: a soft disc whose size and brightness follow the breath
+    const lvl = CONFIG.ui.breathing ? breathLevel : 0;
+    const rad = 0.28 + 0.42 * lvl, gain = 0.25 + 0.75 * lvl;
+    for (let y = 0; y < rows; y++) {
+      for (let x = 0; x < c; x++) {
+        const i = y * c + x;
+        let r = BASE[0], gg = BASE[1], b = BASE[2];
+        if (lvl > 0) {
+          const t = radial[i] / rad;
+          const w = t >= 1 ? 0 : (1 - t * t) * (1 - t * t) * gain;
+          r += 26 * w; gg += 52 * w; b += 62 * w;
+        }
+        if (water && x > 0 && y > 0 && x < c - 1 && y < rows - 1) {
+          const sx = cur[i + 1] - cur[i - 1], sy = cur[i + c] - cur[i - c];
+          const l = -(sx * 0.8 + sy) * 9;                 // light from the top-left
+          if (l > 0) { const s = Math.min(1, l / 22); const h = 120 * s * s + 75 * s; r += h * 0.78; gg += h * 0.9; b += h; }
+          else { const s = Math.min(1, -l / 30); r += 4 * s; gg += 12 * s; b += 18 * s; }   // the far side of a crest: faint teal
+        }
+        const k = i * 4;
+        d[k] = r; d[k + 1] = gg; d[k + 2] = b; d[k + 3] = 255;
+      }
+    }
+    g.putImageData(img, 0, 0);
+  }
+
+  const waterOn = () => !!CONFIG.ui.water && !CONFIG.ui.dim;
+
+  function frame(t) {
+    running = false;
+    const water = waterOn(), breathing = !!CONFIG.ui.breathing;
+    if (!water && !breathing) {
+      if (!blank) { cur.fill(0); prev.fill(0); breathLevel = 0; paint(); blank = true; }
+      return;
+    }
+    blank = false;
+    const dt = Math.min(50, Math.max(0, t - lastT)); lastT = t;
+    let moving = false;
+    if (water && energy > 0.002) {
+      step(); if (dt > 24) step();                       // keep wave speed steady at 30-60 fps
+      moving = true;
+    } else if (!water && energy) { cur.fill(0); prev.fill(0); energy = 0; }
+    if (breathing) {
+      breath = (breath + dt * CONFIG.ui.breathsPerMin / 60000) % 1;
+      breathLevel = 0.5 - 0.5 * Math.cos(2 * Math.PI * breath);   // 0 -> 1 (in) -> 0 (out)
+    }
+    paint();
+    if (moving || breathing) { running = true; requestAnimationFrame(frame); }
+  }
+  function wake() {
+    if (running || !cur) return;
+    running = true; lastT = performance.now();
+    requestAnimationFrame(frame);
+  }
+
+  // ---- touch hooks (called after the audio has been triggered) ----
+  function down(points) {
+    if (!waterOn()) return;
+    for (const p of points) { drop(p.x, p.y, 7, 2.6); lastDrop.set(p.id, { x: p.x, y: p.y }); }
+  }
+  function move(points) {
+    if (!waterOn()) return;
+    for (const p of points) {
+      const l = lastDrop.get(p.id);
+      if (!l) continue;
+      const d = Math.hypot(p.x - l.x, p.y - l.y);
+      if (d >= cell * 1.5) { drop(p.x, p.y, Math.min(3, 0.8 + d / cell * 0.4), 1.8); lastDrop.set(p.id, { x: p.x, y: p.y }); }
+    }
+  }
+  function up(points) { for (const p of points) lastDrop.delete(p.id); }
+
+  function init() { resize(); window.addEventListener('resize', resize); }
+  return { init, wake, down, move, up, drop, get running() { return running; }, get breathLevel() { return breathLevel; } };
+})();
+
+/* =====================================================================
+   OPENING GUIDE (animated hand on the begin screen)
+   A hand rests its four fingers on the bottom half (Sa Ri Ga Ma), then
+   moves up and rests them on the top half (Pa Da Ni Sa'), in a loop.
+   ===================================================================== */
+const Guide = (() => {
+  const svg = document.getElementById('guideSvg'), cap = document.getElementById('guideCap');
+  const NS = 'http://www.w3.org/2000/svg';
+  const mk = (tag, attrs, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); parent.appendChild(e); return e; };
+  const TIPS = [[-66, 8], [-23, -7], [21, -5], [62, 9]];
+  const LABELS = { lower: ['Sa', 'Ri', 'Ga', 'Ma'], upper: ['Pa', 'Da', 'Ni', "Sa'"] };
+  const LOWER = { x: 150, y: 140 }, UPPER = { x: 150, y: 50 }, OFF = { x: 150, y: 230 };
+  const T = 9000, TOUCH = [900, 5000];
+  let hand = null, parts = [], raf = 0, t0 = 0;
+
+  function build() {
+    hand = mk('g', {}, svg);
+    mk('ellipse', { cx: 0, cy: 66, rx: 74, ry: 44, class: 'palm' }, hand);
+    parts = TIPS.map(([x, y]) => ({
+      finger: mk('line', { x1: x * 0.55, y1: 34, x2: x, y2: y, class: 'finger' }, hand),
+      ring: mk('circle', { cx: x, cy: y, r: 6, class: 'ring' }, hand),
+      dot: mk('circle', { cx: x, cy: y, r: 6.5, class: 'dot' }, hand),
+      label: mk('text', { x, y: y - 15, class: 'lbl', 'text-anchor': 'middle' }, hand),
+    }));
+  }
+  const ease = u => (u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u));
+  const lerp = (a, b, u) => ({ x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u });
+
+  function frame(now) {
+    raf = requestAnimationFrame(frame);
+    const t = (now - t0) % T;
+    let pos, op = 1, half;
+    if (t < 600) { pos = lerp(OFF, LOWER, ease(t / 600)); op = t / 600; half = 'lower'; }
+    else if (t < 4000) { pos = LOWER; half = 'lower'; }
+    else if (t < 4800) { pos = lerp(LOWER, UPPER, ease((t - 4000) / 800)); half = 'upper'; }
+    else if (t < 8300) { pos = UPPER; half = 'upper'; }
+    else { pos = lerp(UPPER, OFF, ease((t - 8300) / 700)); op = 1 - (t - 8300) / 700; half = 'upper'; }
+    hand.setAttribute('transform', `translate(${pos.x} ${pos.y})`);
+    hand.style.opacity = Math.max(0, op);
+    const start = TOUCH[half === 'lower' ? 0 : 1], end = half === 'lower' ? 3700 : 8100;
+    parts.forEach((p, i) => {
+      const a = t - (start + i * 350);
+      const on = a >= 0 && t < end;
+      const fade = on ? Math.min(1, a / 120) * (t > end - 300 ? (end - t) / 300 : 1) : 0;
+      p.dot.style.opacity = fade;
+      p.label.style.opacity = fade;
+      p.label.textContent = LABELS[half][i];
+      const ra = a / 900;
+      p.ring.setAttribute('r', 6 + 22 * Math.max(0, Math.min(1, ra)));
+      p.ring.style.opacity = a >= 0 && ra < 1 ? 0.8 * (1 - ra) : 0;
+    });
+    cap.textContent = half === 'lower' ? 'Rest all four fingers on the bottom half…' : '…then on the top half. Each finger is a swara.';
+  }
+  function start() { if (!svg) return; if (!hand) build(); t0 = performance.now(); cancelAnimationFrame(raf); raf = requestAnimationFrame(frame); }
+  function stop() { cancelAnimationFrame(raf); raf = 0; }
+  return { start, stop };
+})();
+
+/* =====================================================================
    9. UI (settings menu, canvas: ripples, zones, debug overlay)
    ===================================================================== */
 const UI = (() => {
@@ -1538,7 +1827,8 @@ const UI = (() => {
     { key: 'music.raga', label: 'Raga', type: 'select', options: () => Object.entries(Music.RAGAS).map(([k, r]) => [k, r.name]) },
     { key: 'music.tonic', label: 'Tonic (Sa)', type: 'select', options: () => Music.TONIC_NAMES.map(t => [t, t]) },
     { key: 'audio.masterVolume', label: 'Volume', type: 'range', min: 0, max: 1, step: 0.01 },
-    { key: 'drone.enabled', label: 'Sa–Pa drone', type: 'check' },
+    { key: 'drone.enabled', label: 'Drone', type: 'check' },
+    { key: 'drone.type', label: 'Drone sound', type: 'select', options: () => [['tanpura', 'Tanpura (recording)'], ['synth', 'Soft synth Sa–Pa']] },
     { key: 'drone.volume', label: 'Drone volume', type: 'range', min: 0, max: 0.8, step: 0.01 },
     { section: 'Playing' },
     { key: 'gestures.thumbJaru', label: 'Thumb = jaru key', type: 'check' },
@@ -1550,13 +1840,17 @@ const UI = (() => {
     { key: 'layout.handedness', label: 'Hand', type: 'select', options: () => [['right', 'Right hand'], ['left', 'Left hand']] },
     { key: 'music.missingSlot', label: 'Mohanam gaps', type: 'select', options: () => [['repeat', 'Play next swara'], ['disable', 'Silent']] },
     { section: 'Feedback' },
-    { key: 'feedback.haptics', label: 'Vibrate on each note (Android)', type: 'check' },
-    { key: 'feedback.fretHaptic', label: 'Virtual frets: vibration (Android, iPhone)', type: 'check' },
+    { key: 'feedback.haptics', label: 'Vibrate on each note (Android, iPhone app)', type: 'check' },
+    { key: 'feedback.fretHaptic', label: 'Virtual frets: vibration', type: 'check' },
     { key: 'feedback.fretClickSound', label: 'Virtual frets: click sound', type: 'check' },
     { node: 'hapticTest' },
     { key: 'feedback.halfCue', label: 'Cue when hand changes half', type: 'check' },
     { key: 'feedback.edgeTick', label: 'Tick for unrecognised touch', type: 'check' },
     { key: 'feedback.cueVolume', label: 'Cue volume', type: 'range', min: 0, max: 1, step: 0.01 },
+    { section: 'Calm' },
+    { key: 'ui.water', label: 'Water surface (ripples where you touch)', type: 'check' },
+    { key: 'ui.breathing', label: 'Breathing guide', type: 'check' },
+    { key: 'ui.breathsPerMin', label: 'Breathing speed', type: 'range', min: 3, max: 12, step: 0.5, show: v => `${v} / min` },
     { section: 'Display' },
     { key: 'ui.mode', label: 'Mode', type: 'select', options: () => [['eyes-free', 'Eyes-free'], ['visual', 'Visual (labels)']] },
     { key: 'ui.showZones', label: 'Show finger zones', type: 'check' },
@@ -1588,7 +1882,9 @@ const UI = (() => {
       } else {
         input = document.createElement('input'); input.type = 'range';
         input.min = s.min; input.max = s.max; input.step = s.step; input.value = getPath(s.key);
-        input.oninput = () => { setPath(s.key, +input.value); app.applySetting(s.key); };
+        let out = null;
+        if (s.show) { out = document.createElement('span'); out.className = 'val'; out.textContent = s.show(getPath(s.key)); row.firstChild.after(out); }
+        input.oninput = () => { setPath(s.key, +input.value); if (out) out.textContent = s.show(+input.value); app.applySetting(s.key); };
       }
       input.dataset.key = s.key;
       row.appendChild(input); root.appendChild(row);
@@ -1747,7 +2043,7 @@ const UI = (() => {
    ===================================================================== */
 const App = (() => {
   const SETTINGS_KEY = 'jdg.settings.v1', SHAPE_KEY = 'jdg.shapes.v2', SEEN_KEY = 'jdg.seen.v1';
-  const PERSISTED = ['audio.instrument', 'music.raga', 'music.tonic', 'music.missingSlot', 'audio.masterVolume', 'drone.enabled', 'drone.volume',
+  const PERSISTED = ['audio.instrument', 'music.raga', 'music.tonic', 'music.missingSlot', 'audio.masterVolume', 'drone.enabled', 'drone.volume', 'drone.type', 'ui.water', 'ui.breathing', 'ui.breathsPerMin',
     'layout.handedness', 'gestures.octaveMode', 'gestures.thumbJaru', 'gestures.jaruGlideMs', 'gestures.slideNotes', 'gestures.jaruStepFactor', 'gestures.gamakam',
     'feedback.haptics', 'feedback.fretHaptic', 'feedback.fretClickSound', 'feedback.halfCue', 'feedback.edgeTick', 'feedback.cueVolume', 'ui.mode', 'ui.showZones', 'ui.dim', 'ui.debug', 'logging.persist'];
   const isTouchDevice = (navigator.maxTouchPoints || 0) > 0 || 'ontouchstart' in window;
@@ -1803,7 +2099,10 @@ const App = (() => {
 
   function rebuildModel() {
     if (!shapes) return;
-    model = Inference.createModel(shapes, { w: innerWidth, h: innerHeight }, infOpts());
+    // With the thumb jaru key off, the thumb has no zone, so a finger landing near where the thumb was can never be silenced.
+    const use = CONFIG.gestures.thumbJaru ? shapes
+      : { lower: Object.assign({}, shapes.lower, { thumbOffset: null }), upper: Object.assign({}, shapes.upper, { thumbOffset: null }) };
+    model = Inference.createModel(use, { w: innerWidth, h: innerHeight }, infOpts());
   }
 
   // ---- pitch of a finger entry --------------------------------------------------
@@ -2173,14 +2472,16 @@ const App = (() => {
   }
 
   // ---- settings ---------------------------------------------------------------
+  const SETTINGS_VERSION = 3;   // 3: thumb jaru default changed to off
   function saveSettings() {
-    const o = {};
+    const o = { _v: SETTINGS_VERSION };
     for (const k of PERSISTED) o[k] = getPath(k);
     store.set(SETTINGS_KEY, o);
   }
   function loadSettings() {
     const o = store.get(SETTINGS_KEY);
     if (!o) return;
+    if ((o._v || 1) < 3) delete o['gestures.thumbJaru'];   // older saves had it on by default
     for (const k of PERSISTED) if (k in o && getPath(k) !== undefined) setPath(k, o[k]);
     if (!CONFIG.instruments[CONFIG.audio.instrument]) CONFIG.audio.instrument = 'mandolin';
   }
@@ -2198,7 +2499,9 @@ const App = (() => {
         store.set(SHAPE_KEY, { shapes, w: innerWidth, h: innerHeight, thumb: CONFIG.gestures.thumbJaru });
       }
       rebuildModel();
-    } else if (key.startsWith('ui.')) UI.applyDisplay();
+    } else if (key === 'gestures.thumbJaru') rebuildModel();
+    else if (key === 'drone.type') { if (CONFIG.drone.enabled && phase !== 'begin') AudioEngine.droneStart(baseMidi); }
+    else if (key.startsWith('ui.')) { UI.applyDisplay(); Surface.wake(); }
     else if (key === 'logging.persist') Log.setPersist(CONFIG.logging.persist);
     saveSettings();
     Log.log('setting', { key, value: getPath(key) });
@@ -2214,6 +2517,8 @@ const App = (() => {
     if (phase !== 'begin') return;
     AudioEngine.unlock();          // synchronously inside the gesture
     document.getElementById('begin').hidden = true;
+    Guide.stop();
+    Surface.drop(innerWidth / 2, innerHeight / 2, 5, 3);   // a first ripple: the water is there
     store.set(SEEN_KEY, true);
     Feedback.keepAwake();
     if (CONFIG.drone.enabled) AudioEngine.droneStart(baseMidi);
@@ -2256,6 +2561,12 @@ const App = (() => {
     Log.init();
     AudioEngine.init();
     UI.init(App);
+    Surface.init();
+    Guide.start();
+    if (Feedback.isApp) {   // running inside the iPhone app: audio ignores the silent switch, and it is already full screen
+      document.getElementById('silentNote').hidden = true;
+      document.getElementById('btnFull').hidden = true;
+    }
     const r = recompute();
     UI.setLoadStatus(`ready (${r.rendered} pluck tones rendered in ${r.ms.toFixed(0)} ms)`);
     const saved = store.get(SHAPE_KEY);
@@ -2266,7 +2577,13 @@ const App = (() => {
       if (shapes.lower.handedness !== CONFIG.layout.handedness) shapes = { lower: Inference.mirrorShape(shapes.lower), upper: Inference.mirrorShape(shapes.upper) };
     }
     if (!store.get(SEEN_KEY)) document.getElementById('dataNote').hidden = false;
-    Input.attach(document.getElementById('stage'), { down: onDown, move: onMove, up: onUp, key: onKey, keyup: onKeyUp });
+    // Water ripples are drawn after the note has been triggered, so they never add latency.
+    Input.attach(document.getElementById('stage'), {
+      down: pts => { onDown(pts); Surface.down(pts); },
+      move: pts => { onMove(pts); Surface.move(pts); },
+      up: pts => { onUp(pts); Surface.up(pts); },
+      key: onKey, keyup: onKeyUp,
+    });
     const beginEl = document.getElementById('begin');
     const go = e => { e.preventDefault(); begin(); };
     beginEl.addEventListener('touchend', go, { passive: false });

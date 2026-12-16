@@ -7,16 +7,21 @@ Lay a phone or tablet flat on a table in landscape, sit at the long bottom edge,
 hand on it. Each finger is a swara, wherever it lands. The instrument learns the shape of your
 hand and follows it as it drifts, so you never look for a note.
 
-Open it: **https://viswavsn81.github.io/Jaldarangam/**
+Open it: **https://viswavsn81.github.io/Jaldarangam/**, or install the **iPhone app**
+(real vibration, full screen, plays with the silent switch on). See
+[ios/README.md](ios/README.md).
 
 ## The layout
 
 The screen is split **top / bottom**:
 
-| | index | middle | ring | little | thumb |
-|---|---|---|---|---|---|
-| **bottom half** (near you) | Sa | Ri | Ga | Ma | jaru key |
-| **top half** (far) | Pa | Da | Ni | Sa' | jaru key |
+| | index | middle | ring | little |
+|---|---|---|---|---|
+| **bottom half** (near you) | Sa | Ri | Ga | Ma |
+| **top half** (far) | Pa | Da | Ni | Sa' |
+
+The thumb can be a jaru key (*Thumb = jaru key*), but that is **off by default** for now,
+until it is debugged.
 
 **Where a finger lands decides the half**: above the middle line is Pa Da Ni Sa', below is
 Sa Ri Ga Ma. This holds even while a finger of the other half is still lifting, so fast moves
@@ -24,17 +29,18 @@ between the halves are safe. A faint gliding cue tells you the half changed.
 
 ## How to play (eyes-free)
 
-1. **Tap to begin.** If you hear nothing on an iPhone or iPad, flip the ring/silent switch to
-   ring and turn up the volume.
-2. **Hand print, two steps (first time only).** Rest your four fingers *and* thumb, relaxed and
-   slightly curved, and hold still for about a second.
+1. **Tap to begin.** The opening screen shows, with a moving hand, how to rest all four
+   fingers on each half. In Safari, if you hear nothing, flip the ring/silent switch to ring
+   and turn up the volume.
+2. **Hand print, two steps (first time only).** Rest your **four fingers** (index, middle,
+   ring, little), relaxed and slightly curved, and hold still for about a second.
    - **Step 1:** on the **bottom** half. Each finger you put down plays a soft rising tone. A
      soft two-note chime means the bottom half is learned. Lift your hand.
    - **Step 2:** on the **top** half. The tones are an octave higher, and a fuller chord means
      you're done.
    - A **soft falling tone** means try again: lift your hand and rest it again. The message on
      screen says why (too few fingers, palm touching, wrong half, fingers bunched).
-   - With *Thumb = jaru key* off, only the four fingers are needed.
+   - With *Thumb = jaru key* on, the thumb rests too (five touches).
 3. **Play.** Tap with any finger. Mandolin notes ring on after you lift; flute notes sound
    while your finger stays down.
 4. **Octave.** Right after a finger lands, flick it **up** (away from you) for one octave up,
@@ -52,10 +58,9 @@ between the halves are safe. A faint gliding cue tells you the half changed.
      glide, and change how far to slide per swara.
    - On the flute, slides are always smooth (legato), with shorter glides when fast.
    - **Thumb jaru** is a second way to glide, below.
-   - **Thumb jaru (like the hardware's gamakam key):** while a note rings, put your **thumb** down
+   - **Thumb jaru (optional, off by default; like the hardware's gamakam key):** while a note rings, put your **thumb** down
      and press another finger. The ringing note glides (200 ms) to that finger's swara, in
-     whichever octave is nearest. Keep the thumb **off** the glass for normal plucks. This
-     can be turned off in settings.
+     whichever octave is nearest. Keep the thumb **off** the glass for normal plucks.
 6. **Virtual frets.** As a slide passes each note you feel a tiny tick, like a finger
    crossing a fret. There is a stronger tick on **Sa and Pa**, like the marker dots on a
    fretboard. Slide jaru ticks at every raga swara; pitch bend ticks at every semitone.
@@ -82,7 +87,9 @@ keep playing.
 
 ## Settings (gear, top right)
 - **Sound:** instrument, raga (Mayamalavagowla, Shankarabharanam, Kharaharapriya, Kalyani,
-  Mohanam), tonic (default C#), volume, Sa-Pa drone and its volume.
+  Mohanam), tonic (default C#), volume, drone on/off, drone sound and its volume.
+  - **Tanpura** (default): a recording of a real tanpura, re-tuned to your Sa.
+  - **Soft synth Sa–Pa**: the earlier drone.
 - **Playing:**
   - Thumb = jaru key (on/off) and jaru glide time.
   - Sliding a finger: run = each note, hold then slide = jaru (default) / always pluck /
@@ -92,6 +99,12 @@ keep playing.
   - Pitch bend, hand, and Mohanam gaps (the Ma/Ni fingers play the next swara, or stay
     silent).
 - **Feedback:** vibration on each note (Android), virtual frets (vibration / click sound), half-change cue, unrecognised-touch tick, cue volume.
+- **Calm:**
+  - *Water surface* (on): the screen is dark water; every touch makes ripples, and slides
+    leave a wake.
+  - *Breathing guide* (off): a soft light under the water swells as you breathe in and fades
+    as you breathe out.
+  - *Breathing speed*: 3–12 breaths per minute (default 6).
 - **Display:**
   - *Eyes-free* (default): dark, a faint line between the halves.
   - *Visual*: soft ripples labelled with the swara; ⌒ marks a jaru.
@@ -109,6 +122,9 @@ bend, raga, instrument, mode and a random session id. Nothing personal is record
 nothing is sent anywhere. Use *Export session* to save it as a JSON file for research.
 
 ## Running it
+
+### iPhone app (recommended on iPhone)
+See [ios/README.md](ios/README.md): build from a Mac with Xcode and a free Apple ID.
 
 ### GitHub Pages (recommended; needed for wake lock and installing)
 Settings → Pages → *Deploy from a branch* → pick the branch, folder `/ (root)` → Save.
@@ -150,9 +166,11 @@ steps and hysteresis, pitch bend, and the raga stepping used by jaru. The logic 
 - **Finger inference is position-based.** Browsers don't say which finger touched. The
   instrument guesses from where the touch lands relative to your learned hand. Drift
   correction absorbs slow movement.
-- **The thumb as jaru key means "thumb on the glass" = jaru.** If your thumb rests while a
-  note rings, the next finger glides instead of plucking. Lift the thumb for plucks, or turn
-  the option off.
+- **Thumb jaru key is off by default:** it didn't behave reliably in testing and will be
+  debugged. When on, "thumb on the glass" = jaru: if your thumb rests while a note rings, the
+  next finger glides instead of plucking.
+- **Tanpura re-tuning** uses playback speed, so tonics far from C change the pluck tempo
+  slightly (about 6% per semitone; at most 6 semitones away).
 - **Tight space on phones.** In landscape each half is short (about 190 px on a phone), and
   the thumb has to fit below the fingers in the bottom half. A tablet is more comfortable.
 - **Flute range is G3–G6** (the recorded range). Notes below G3 (the lower octave with Sa =

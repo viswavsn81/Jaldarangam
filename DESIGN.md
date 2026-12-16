@@ -25,6 +25,12 @@ hand never searches the layout.
    - Half chosen by where the touch lands (fixes Sa Ri Ga Ma on fast moves to the top).
    - Slide phrases (runs plucked, held-then-slid = jaru).
    - iPhone haptic changes and the *Test vibration* button.
+8. v0.3:
+   - **iPhone app** (`ios/`): WKWebView wrapper with a Taptic Engine bridge.
+   - **Tanpura drone** from the player's recording.
+   - **Water surface** and **breathing guide**.
+   - **Animated opening guide**.
+   - **Thumb jaru off by default** (4-finger calibration).
 
 ## Code structure
 `index.html` holds every section in order: CONFIG → MUSIC → INFERENCE → GESTURES → AUDIO →
@@ -387,3 +393,66 @@ gamakaProfile: {
   strings of a course) at 3–4 roots per octave.
 - Loop points for flute samples, so a held flute note can sustain indefinitely.
 - More instruments from the hardware set (guitar, double bass).
+
+---
+
+## v0.3 additions
+
+### iPhone app
+`ios/` is a thin native shell, so web changes need no rebuild.
+- **Page:** a full-screen `WKWebView` loads GitHub Pages; offline, it falls back to a copy
+  bundled at build time and served through a custom scheme (`jdg-app://`), so `fetch()`
+  works.
+- **Haptics:** the page finds `window.webkit.messageHandlers.jdg` and sends
+  `{kind:'impact', style, intensity}` / `{kind:'notify', type}`, which drive
+  `UIImpactFeedbackGenerator` / `UINotificationFeedbackGenerator` (kept `prepare()`d).
+  Fret ticks: light 0.75 / medium 1.0 on Sa and Pa. Note taps: soft 0.5. Calibration:
+  success/error notifications.
+- **Audio:** session category `.playback` (ignores the silent switch), 5 ms preferred I/O
+  buffer.
+- **Screen:** idle timer disabled; landscape only; status bar and home indicator hidden; edge
+  gestures deferred.
+- **Signing:** with a free Apple ID (Personal Team) an install lasts 7 days. See
+  `ios/README.md`.
+
+### Tanpura drone
+- The player supplied a 15-minute recording (Sa = C4, 262 Hz). Decoded whole it would need
+  ~350 MB, so `tools/prepare_tanpura.py` cuts a loop:
+  - The pluck cycle (4.57 s) comes from the onset-envelope autocorrelation.
+  - A 6-cycle loop (27.38 s) is chosen where the audio either side of the loop point
+    correlates best (r = 0.9988), with a 1 s crossfade baked in.
+  - Output is WAV rather than MP3 because MP3 encoder padding would click at the loop.
+- Playback: one looping `AudioBufferSourceNode`, re-pitched to Sa by the smallest interval
+  (−6…+5 semitones). Loaded on first use; the synth drone is the fallback.
+
+### Water surface and breathing guide (`Surface`)
+- **Simulation:** a damped wave equation on a coarse grid (~170 cells across, damping
+  0.984).
+  - Rendering: drawn into a canvas of that size, which the browser scales up smoothly.
+  - Shading: from the height gradient, lit from the top-left; dark teal water, pale
+    highlights.
+- **Touches:** a touch drops a cosine bump; a slide drops small ones every 1.5 cells, which
+  leaves a wake. Drops happen after the note is triggered, so they add no latency.
+- **Cost:** runs only while waves have energy or the breathing guide is on. Each frame is
+  ~25k cells of arithmetic.
+- **Breathing:** a radial light under the water. Size 0.28→0.70 and brightness follow
+  0.5 − 0.5·cos(2π·phase). The phase advances at the chosen breaths/min (default 6, a common
+  slow-breathing rate), so changing speed never jumps.
+- **Calm-study note:** the breathing guide is optional and off by default. Whether a visual
+  pacer changes the calming effect of playing is itself a study variable; log
+  `ui.breathing` and `ui.breathsPerMin` with each session.
+
+### Opening guide
+An SVG hand, animated in JS on a 9 s loop:
+1. It lands its four fingertips one by one on the bottom half (Sa Ri Ga Ma, each with a
+   ripple ring).
+2. It moves up and does the same on the top half (Pa Da Ni Sa').
+
+The numbered steps sit beside it, and the layout is sized for iPhone landscape (393 px tall).
+
+### Thumb
+`gestures.thumbJaru` now defaults to **false**:
+- Calibration asks for four fingers.
+- The model gets no thumb zone, so a finger near where the thumb was can never be silenced.
+- Saved settings older than version 3 drop their stored thumb setting so the new default
+  applies.
