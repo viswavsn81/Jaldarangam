@@ -259,6 +259,14 @@ const CONFIG = {
     hapticCalibFail: [60],
     edgeTick: true,
     halfCue: true,
+    // Virtual frets: a tick each time a slide passes a note (slide jaru: every
+    // raga swara; pitch bend: every semitone). Stronger at Sa and Pa, like the
+    // marker dots on a fretboard.
+    fretHaptic: true,       // vibration: Android, and iPhone on iOS 18+ (switch-control haptic)
+    fretClick: null,        // soft click sound; null = on only where vibration isn't available (iPad)
+    fretHapticMs: 10,
+    fretHapticStrongMs: 22,
+    fretMinGapMs: 30,
     cueVolume: 0.5,
   },
   ui: {
@@ -795,7 +803,25 @@ const Gestures = (() => {
     return { tracker: tr, events };
   }
 
-  return { DEFAULTS, start, update, jaruStepsFor, oneEuroStep };
+  /**
+   * Virtual frets for a continuous bend: the whole-semitone positions passed when
+   * the bend moves from `prev` to `next` (semitones). Frets sit at +-1, +-2, ...;
+   * the open position (0) is not a fret, so jitter around the start never ticks.
+   * Returned in the order they are passed.
+   */
+  function fretsCrossed(prev, next) {
+    const a = Math.trunc(prev), b = Math.trunc(next), out = [];
+    if (a === b) return out;
+    // moving away from 0 passes the new |fret|; moving back toward 0 passes the old one
+    const dir = Math.sign(b - a);
+    for (let k = a; k !== b; k += dir) {
+      const fret = (Math.abs(k + dir) > Math.abs(k)) ? k + dir : k;
+      if (fret !== 0) out.push(fret);
+    }
+    return out;
+  }
+
+  return { DEFAULTS, start, update, jaruStepsFor, oneEuroStep, fretsCrossed };
 })();
 /*@end gestures*/
 
@@ -1212,6 +1238,41 @@ const Feedback = (() => {
 
   function vibrate(pattern) { if (F.haptics && canVibrate) { try { navigator.vibrate(pattern); } catch (e) {} } }
 
+  // iPhone (iOS 18+): Safari has no Vibration API, but toggling a native
+  // <input type=checkbox switch> plays the system's light haptic. Clicking its
+  // label from script does the same. iPads have no haptic motor at all.
+  const isIOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  function iosTick() {
+    try {
+      const label = document.createElement('label');
+      label.setAttribute('aria-hidden', 'true');
+      label.style.display = 'none';
+      const input = document.createElement('input');
+      input.type = 'checkbox'; input.setAttribute('switch', '');
+      label.appendChild(input);
+      document.head.appendChild(label);
+      label.click();
+      label.remove();
+    } catch (e) {}
+  }
+  function clickOn() { return F.fretClick == null ? !canVibrate : !!F.fretClick; }
+
+  // One virtual fret passed. strong = Sa or Pa (fret markers).
+  let lastFret = 0;
+  function fret(strong) {
+    const now = performance.now();
+    if (now - lastFret < F.fretMinGapMs) return;
+    lastFret = now;
+    if (F.fretHaptic) {
+      if (canVibrate) { try { navigator.vibrate(strong ? F.fretHapticStrongMs : F.fretHapticMs); } catch (e) {} }
+      else if (isIOS) { iosTick(); if (strong) setTimeout(iosTick, 70); }
+    }
+    if (clickOn()) {
+      // a dry, quiet click well above the notes, so it reads as "fret", not as pitch
+      AudioEngine.tone(strong ? 1500 : 2400, 0.025, strong ? 0.14 : 0.08, { attack: 0.001, type: 'triangle' });
+    }
+  }
+
   // Calibration: one soft rising tone per finger registered. Bottom half in the
   // middle octave (Sa Ri Ga Pa Da), top half an octave higher, so the two
   // steps sound different with eyes closed.
@@ -1250,7 +1311,7 @@ const Feedback = (() => {
     } catch (e) { wakeLock = null; }
   }
 
-  return { canVibrate, registered, stageOk, calibOk, calibFail, note, edge, halfChanged, keepAwake, get awake() { return !!wakeLock; } };
+  return { canVibrate, isIOS, registered, stageOk, calibOk, calibFail, note, edge, fret, halfChanged, keepAwake, get awake() { return !!wakeLock; } };
 })();
 
 /* =====================================================================
@@ -1390,7 +1451,9 @@ const UI = (() => {
     { key: 'layout.handedness', label: 'Hand', type: 'select', options: () => [['right', 'Right hand'], ['left', 'Left hand']] },
     { key: 'music.missingSlot', label: 'Mohanam gaps', type: 'select', options: () => [['repeat', 'Play next swara'], ['disable', 'Silent']] },
     { section: 'Feedback' },
-    { key: 'feedback.haptics', label: 'Vibration (Android)', type: 'check' },
+    { key: 'feedback.haptics', label: 'Vibrate on each note (Android)', type: 'check' },
+    { key: 'feedback.fretHaptic', label: 'Virtual frets: vibration (Android, iPhone)', type: 'check' },
+    { key: 'feedback.fretClick', label: 'Virtual frets: soft click sound', type: 'check' },
     { key: 'feedback.halfCue', label: 'Cue when hand changes half', type: 'check' },
     { key: 'feedback.edgeTick', label: 'Tick for unrecognised touch', type: 'check' },
     { key: 'feedback.cueVolume', label: 'Cue volume', type: 'range', min: 0, max: 1, step: 0.01 },
@@ -1584,7 +1647,7 @@ const App = (() => {
   const SETTINGS_KEY = 'jdg.settings.v1', SHAPE_KEY = 'jdg.shapes.v2', SEEN_KEY = 'jdg.seen.v1';
   const PERSISTED = ['audio.instrument', 'music.raga', 'music.tonic', 'music.missingSlot', 'audio.masterVolume', 'drone.enabled', 'drone.volume',
     'layout.handedness', 'gestures.octaveMode', 'gestures.thumbJaru', 'gestures.jaruGlideMs', 'gestures.gamakam',
-    'feedback.haptics', 'feedback.halfCue', 'feedback.edgeTick', 'feedback.cueVolume', 'ui.mode', 'ui.showZones', 'ui.dim', 'ui.debug', 'logging.persist'];
+    'feedback.haptics', 'feedback.fretHaptic', 'feedback.fretClick', 'feedback.halfCue', 'feedback.edgeTick', 'feedback.cueVolume', 'ui.mode', 'ui.showZones', 'ui.dim', 'ui.debug', 'logging.persist'];
   const isTouchDevice = (navigator.maxTouchPoints || 0) > 0 || 'ontouchstart' in window;
 
   let phase = 'begin';               // 'begin' | 'calibrate' | 'play'
@@ -1644,6 +1707,9 @@ const App = (() => {
   // ---- pitch of a finger entry --------------------------------------------------
   // entry.baseSemi = slot pitch + octave flick (semitones above middle Sa);
   // entry.jaruSteps moves along the raga from there.
+  // Sa and Pa are the fret markers (achala swaras: they never change with the raga).
+  function isMarker(semi) { const m = ((Math.round(semi) % 12) + 12) % 12; return m === 0 || m === 7; }
+
   function pitchOf(entry) {
     const r = Music.resolveSlot(CONFIG.music.raga, entry.slot, CONFIG.music.missingSlot);
     if (!r) return null;
@@ -1787,6 +1853,7 @@ const App = (() => {
       const midi = pitchOf(e);
       if (midi == null) return;
       e.midi = midi;
+      Feedback.fret(isMarker(e.pitchSemi));
       if (e.voiceKey && AudioEngine.glide(e.voiceKey, midi, CONFIG.gestures.jaruGlideMs / 1000)) {
         lastVoiceKey = e.voiceKey;
         UI.ripple(p.x, p.y, '⌒' + e.label);
@@ -1796,6 +1863,7 @@ const App = (() => {
       }
     } else if (ev.type === 'bend') {
       if (e.voiceKey) AudioEngine.setBend(e.voiceKey, ev.semitones);
+      for (const k of Gestures.fretsCrossed(e.bend || 0, ev.semitones)) Feedback.fret(isMarker((e.pitchSemi || 0) + k));
       e.bend = ev.semitones;
       if (Math.abs(ev.semitones - (e.loggedBend || 0)) >= 0.1) {
         e.loggedBend = ev.semitones;
@@ -2070,6 +2138,8 @@ const App = (() => {
 
   function boot() {
     loadSettings();
+    // Fret click defaults on only where there's no vibration (iPad, desktop).
+    if (CONFIG.feedback.fretClick == null) CONFIG.feedback.fretClick = !Feedback.canVibrate && !/iPhone/.test(navigator.userAgent);
     Log.init();
     AudioEngine.init();
     UI.init(App);

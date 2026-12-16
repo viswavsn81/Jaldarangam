@@ -174,6 +174,21 @@ by finger, so re-striking a finger replaces only that finger's note.
     glided note.
   - If nothing is ringing, the press plucks normally.
   - The thumb also pins the half: while it rests, the hand can't change halves.
+- **Virtual frets:** a tick each time a slide passes a note, so pitch can be felt with eyes
+  closed.
+  - Slide jaru: one tick per swara step, both ways.
+  - Pitch bend: one tick per whole semitone (`Gestures.fretsCrossed`). The open position is
+    not a fret, so jitter at the start never ticks.
+  - Sa and Pa (the achala swaras) are **marker frets**, with a stronger tick (22 ms vs
+    10 ms; two ticks on iPhone).
+  - Ticks are at least 30 ms apart.
+  - Output:
+    - Android: `navigator.vibrate`.
+    - iPhone: the switch-control trick. A hidden `<input type=checkbox switch>` is toggled
+      through its label, and iOS 18+ plays its light haptic (**to verify** that it fires from
+      a `touchmove` handler).
+    - Optional soft click tone (2.4 kHz; 1.5 kHz on markers): on by default where neither
+      haptic works (iPad, desktop).
 - **Pitch bend** (was "gamakam"; off by default): once the octave window has passed,
   vertical movement of the held finger bends the pitch, ±2 semitones at 28 px/semitone,
   smoothed with a one-euro filter and applied via `playbackRate`. The bend stays where it is
@@ -218,6 +233,8 @@ awaits. Other details:
 | Jaru direction | Slide right = up a swara, left = down | Player's choice ("Ri, slide right → Ga; Ni, slide left → Da") |
 | Jaru target octave (thumb) | Nearest to the ringing note | Same as the hardware (`nearest_octave_hz`) |
 | Jaru while thumb rests and nothing rings | Plain pluck | Never silent |
+| Virtual fret spacing | One fret per raga swara for slide jaru, per semitone for bend | Slide jaru moves in swaras; bend is continuous, so semitones are the natural fret |
+| Fret markers | Sa and Pa | They never change with the raga: fixed landmarks, like fretboard dots |
 | Flute below G3 | Pitch-shifted from G3 | Only the recorded range is shipped |
 | Missing slots (Mohanam) | `repeat`: the slot plays the next raga note up (Ma → Pa, Ni → Sa'). `disable` available | "No wrong notes", and every finger always sounds |
 | Left-handed mode | Mirrors the finger order and the slide direction, so pitch always rises index → little | One mental model for both hands |

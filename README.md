@@ -47,7 +47,14 @@ gliding cue tells you the half changed.
      and press another finger. The ringing note glides (200 ms) to that finger's swara, in
      whichever octave is nearest. Keep the thumb **off** the glass for normal plucks. This
      can be turned off in settings.
-6. **Pitch bend** (optional, off by default). Hold a finger, then slowly slide it up or down
+6. **Virtual frets.** As a slide passes each note you feel a tiny tick, like a finger
+   crossing a fret. There is a stronger tick on **Sa and Pa**, like the marker dots on a
+   fretboard. Slide jaru ticks at every raga swara; pitch bend ticks at every semitone.
+   - **Android:** vibration.
+   - **iPhone (iOS 18+):** the system haptic.
+   - **iPad** (no vibration motor): a soft click sound instead. You can turn it on or off on
+     any device.
+7. **Pitch bend** (optional, off by default). Hold a finger, then slowly slide it up or down
    to bend the note by up to 2 semitones.
 
 A very soft low tick means a touch wasn't recognised as a finger. Nothing bad happened; just
@@ -72,7 +79,7 @@ keep playing.
     flick* waits up to 250 ms for the gesture.
   - Pitch bend, hand, and Mohanam gaps (the Ma/Ni fingers play the next swara, or stay
     silent).
-- **Feedback:** vibration (Android only), half-change cue, unrecognised-touch tick, cue volume.
+- **Feedback:** vibration on each note (Android), virtual frets (vibration / click sound), half-change cue, unrecognised-touch tick, cue volume.
 - **Display:**
   - *Eyes-free* (default): dark, a faint line between the halves.
   - *Visual*: soft ripples labelled with the swara; ⌒ marks a jaru.
@@ -141,7 +148,10 @@ steps and hysteresis, pitch bend, and the raga stepping used by jaru. The logic 
 - **Flute notes last about 3–4 s** even when held; the recordings aren't looped, as on the
   hardware.
 - **One hand.** A two-hand tablet mode is a v1 idea.
-- **No vibration on iPhone/iPad** (Safari has no Vibration API); feedback there is audio only.
+- **Haptics on Apple devices:** Safari has no Vibration API. On iPhone, virtual frets use
+  the haptic iOS 18+ plays when a switch control toggles (**to verify on device**; older iOS
+  has nothing). iPads have no haptic motor, so the fret click sound is the only option.
+  Calibration and note vibrations are Android only.
 - **iPhone silent switch** can mute web audio. Newer iOS versions may allow playback anyway
   (to verify).
 - **Latency readout:** Safari's touch timestamps can't be compared with the page clock, so the

@@ -294,3 +294,17 @@ test('pitch bend off: no bend events', () => {
   tr = Gestures.update(tr, { id: 'g', x: 0, y: 300, t: 300 }, {}).tracker;
   assert.equal(Gestures.update(tr, { id: 'g', x: 0, y: 250, t: 400 }, {}).events.length, 0);
 });
+
+// ---- virtual frets ------------------------------------------------------------
+test('frets: a bend passes whole-semitone frets, never the open position', () => {
+  const f = (a, b) => [...Gestures.fretsCrossed(a, b)];
+  assert.deepEqual(f(0, 0.4), []);          // small move: no fret yet
+  assert.deepEqual(f(0, -0.3), []);         // jitter around the start never ticks
+  assert.deepEqual(f(0.9, 1.1), [1]);       // up through fret 1
+  assert.deepEqual(f(0.5, 2.2), [1, 2]);    // fast move passes two frets, in order
+  assert.deepEqual(f(1.2, 0.8), [1]);       // back down through fret 1
+  assert.deepEqual(f(-0.5, -1.5), [-1]);    // bending down
+  assert.deepEqual(f(-1.5, -0.2), [-1]);
+  assert.deepEqual(f(1.5, -1.5), [1, -1]);  // across the open position: 1 then -1, not 0
+  assert.deepEqual(f(1.4, 1.9), []);
+});
