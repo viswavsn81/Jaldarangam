@@ -85,9 +85,37 @@ keep playing.
   - Only the ~20 notes the current raga and tonic need are downloaded. The gear menu shows
     progress.
 
+## Learn a song
+Gear → **Learn a song** → pick a song → **Start lesson**.
+- The song's swaras run along the top, with the sahitya under them. The current note glows
+  gold, and the swaras you have played turn green.
+- Under them, the next note and how to play it, for example **Ga · bottom · ring finger**,
+  or **Ri (upper) · bottom · middle finger · ↑ flick up**. Its finger's place on the glass
+  glows. A dashed ring shows the note after it.
+- The lesson moves on when you play that swara, by tap, slide or jaru. A wrong note flashes
+  the ring orange and the lesson waits.
+- Buttons on the left: ✕ end, ◀ ▶ previous / next line, ♪ listen to the line (it ripples the
+  water where each finger goes), ? play the next note.
+- Fingers: bottom half Sa Ri Ga Ma, top half Pa Da Ni Sa', index → little. Upper Sa is the
+  top little finger. Other upper notes are the same finger flicked up; lower notes (such as
+  lower Da) are flicked down.
+- Settings: *Octave must match* (off: a note in the wrong octave still counts, so the
+  flicks can come later), *Listen speed* (counts per minute).
+- Songs included (public-domain compositions; notation sources in
+  [docs/SONGS.md](docs/SONGS.md)):
+  - **Sri Gananatha (Lambodara)**: Malahari geetham, Purandara Dasa.
+  - **Ninnukori**: Mohanam Adi tala varnam, Ramnad Srinivasa Iyengar.
+- **Add a song…**: paste notation, for example copied from a shivkumar.org page. Swara lines
+  are read, the sahitya under them is matched, and meanings are skipped. Saved on this device
+  only. This is how to add **Tatvamariya Tarama** (see docs/SONGS.md for why it is not
+  built in).
+- **Edit a copy**: opens a song as text with its octave marks (`S'` upper, `.D` lower) so you
+  can correct it.
+
 ## Settings (gear, top right)
+- **Learn a song:** the song picker and lesson settings above.
 - **Sound:** instrument, raga (Mayamalavagowla, Shankarabharanam, Kharaharapriya, Kalyani,
-  Mohanam), tonic (default C#), volume, drone on/off, drone sound and its volume.
+  Mohanam, Malahari, Ritigowla), tonic (default C#), volume, drone on/off, drone sound and its volume.
   - **Tanpura** (default): a recording of a real tanpura, re-tuned to your Sa.
   - **Soft synth Sa–Pa**: the earlier drone.
 - **Playing:**
@@ -102,9 +130,10 @@ keep playing.
 - **Calm:**
   - *Water surface* (on): the screen is dark water; every touch makes ripples, and slides
     leave a wake.
-  - *Breathing guide* (off): a soft light under the water swells as you breathe in and fades
-    as you breathe out.
+  - *Breathing guide* (off): a warm amber light with a bright rim. It grows and brightens as
+    you breathe in, and shrinks and dims as you breathe out.
   - *Breathing speed*: 3–12 breaths per minute (default 6).
+  - *Show "breathe in / out"* (on): the words in the middle of the light.
 - **Display:**
   - *Eyes-free* (default): dark, a faint line between the halves.
   - *Visual*: soft ripples labelled with the swara; ⌒ marks a jaru.

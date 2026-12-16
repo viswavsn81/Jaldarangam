@@ -116,6 +116,50 @@ body.dim #gear { opacity: 0.15; font-size: 15px; }
 #menu button { background: #18181b; color: var(--fg); border: 1px solid #2a2a2e; border-radius: 8px; padding: 8px 12px; margin: 10px 8px 0 0; font-size: 14px; }
 #menu .note { color: var(--fg-dim); font-size: 12px; margin-top: 10px; }
 
+/* ---- learn a song ---- */
+#lesson {
+  position: fixed; z-index: 9; top: max(2px, env(safe-area-inset-top)); left: calc(max(6px, env(safe-area-inset-left)) + 50px); right: 56px;
+  pointer-events: none; text-align: center;
+  background: linear-gradient(to bottom, rgba(3,3,4,0.82) 60%, rgba(3,3,4,0));
+  padding-bottom: 8px;
+}
+#lesson[hidden], #lessonCtl[hidden] { display: none; }
+#lesson .meta { font-size: 11px; color: var(--fg-dim); letter-spacing: 0.04em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#lesson .strip { position: relative; height: 38px; overflow: hidden;
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 6%, #000 94%, transparent); mask-image: linear-gradient(to right, transparent, #000 6%, #000 94%, transparent); }
+#lesson .track { position: absolute; left: 0; top: 0; display: flex; align-items: flex-start; white-space: nowrap; transition: transform 0.25s ease; }
+#lesson .c { display: inline-flex; flex-direction: column; align-items: center; min-width: 19px; padding: 0 2px; border-bottom: 2px solid transparent; }
+#lesson .c b { font-size: 18px; font-weight: 400; line-height: 21px; color: #d8d2c4; }
+#lesson .c i { font-style: normal; font-size: 10px; line-height: 13px; min-height: 13px; color: var(--fg-dim); }
+#lesson .c.h b { color: #5c5a54; }
+#lesson .c.skip b { color: #6b3b33; }
+#lesson .c.done b { color: #6f8a6a; }
+#lesson .c.cur { border-bottom-color: #ffd98a; }
+#lesson .c.cur b { color: #ffd98a; text-shadow: 0 0 10px rgba(255,200,110,0.8); }
+#lesson .c.cur i { color: #f3e2b8; }
+#lesson .bar { color: #4d4b46; padding: 0 3px; font-size: 16px; line-height: 21px; }
+#lesson .next { font-size: 14px; color: #d8d2c4; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#lesson .next .sw { color: #ffd98a; font-size: 17px; font-weight: 600; margin-right: 8px; }
+#lesson .next .fl { color: #9fd3ff; font-weight: 500; margin-left: 4px; }
+#lesson .next .then { color: var(--fg-dim); font-size: 12px; margin-left: 12px; }
+#lessonCtl { position: fixed; z-index: 11; left: max(6px, env(safe-area-inset-left)); top: max(6px, env(safe-area-inset-top)); display: flex; flex-direction: column; gap: 6px; }
+#lessonCtl button { width: 40px; height: 40px; border-radius: 50%; border: 1px solid #34332f; background: rgba(22,22,26,0.85); color: #d8d2c4; font-size: 15px; padding: 0; touch-action: manipulation; }
+#lessonCtl #lsListen, #lessonCtl #lsHint { color: #ffd98a; }
+#songEditor { z-index: 25; justify-content: flex-start; padding: max(10px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 10px max(16px, env(safe-area-inset-left));
+  overflow-y: auto; touch-action: auto; -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
+#songEditor .ed { width: 100%; max-width: 900px; text-align: left; }
+#songEditor h2 { font-size: 14px; font-weight: 500; letter-spacing: 0.1em; margin: 0 0 6px; color: var(--accent); }
+#songEditor .edrow { display: flex; gap: 8px; }
+#songEditor input, #songEditor select, #songEditor textarea {
+  background: #141417; color: var(--fg); border: 1px solid #2a2a2e; border-radius: 6px; padding: 6px 8px; font-size: 16px; }
+#songEditor input { flex: 1 1 auto; min-width: 0; }
+#songEditor textarea { display: block; width: 100%; height: 42vh; margin-top: 6px; font: 14px/1.35 ui-monospace, Menlo, Consolas, monospace;
+  touch-action: auto; -webkit-user-select: text; user-select: text; }
+#songEditor button { background: #18181b; color: var(--fg); border: 1px solid #2a2a2e; border-radius: 8px; padding: 8px 14px; margin: 6px 8px 0 0; font-size: 14px; }
+#songEditor button:disabled { opacity: 0.4; }
+#songEditor .note { color: var(--fg-dim); font-size: 12px; margin: 6px 0 0; }
+#songEditor .note b { color: var(--fg); }
+
 #debug {
   position: fixed; z-index: 12; left: max(8px, env(safe-area-inset-left)); top: max(6px, env(safe-area-inset-top));
   font: 11px/1.35 ui-monospace, Menlo, Consolas, monospace; color: #8fa68a;
@@ -132,6 +176,19 @@ body.dim #gear { opacity: 0.15; font-size: 15px; }
   <div id="divider"></div>
 </div>
 
+<div id="lesson" hidden>
+  <div class="meta" id="lessonMeta"></div>
+  <div class="strip"><div class="track" id="lessonTrack"></div></div>
+  <div class="next" id="lessonNext"></div>
+</div>
+<div id="lessonCtl" hidden>
+  <button id="lsExit" aria-label="End the lesson" title="End the lesson">&#10005;</button>
+  <button id="lsPrev" aria-label="Previous line" title="Previous line">&#9664;</button>
+  <button id="lsNext" aria-label="Next line" title="Next line">&#9654;</button>
+  <button id="lsListen" aria-label="Listen to this line" title="Listen to this line">&#9834;</button>
+  <button id="lsHint" aria-label="Play the next note" title="Play the next note">?</button>
+</div>
+
 <div id="calib" hidden><span id="calibText"></span><span class="count" id="calibCount"></span></div>
 <div id="debug" hidden></div>
 
@@ -146,6 +203,16 @@ body.dim #gear { opacity: 0.15; font-size: 15px; }
     <button id="btnRecal">Recalibrate hand</button>
     <button id="btnFull">Fullscreen</button>
     <button id="btnScale">Play arohanam</button>
+  </div>
+  <div id="learnBox">
+    <label class="row">Song <select id="songSel"></select></label>
+    <div>
+      <button id="btnLearn">Start lesson</button>
+      <button id="btnSongAdd">Add a song…</button>
+      <button id="btnSongEdit">Edit a copy</button>
+      <button id="btnSongDel" hidden>Delete</button>
+    </div>
+    <p class="note" id="songInfo"></p>
   </div>
   <div id="hapticTest">
     <button id="btnHaptic">Test vibration</button>
@@ -195,6 +262,22 @@ body.dim #gear { opacity: 0.15; font-size: 15px; }
   </div>
 </div>
 
+<div id="songEditor" class="screen" hidden>
+  <div class="ed">
+    <h2 id="edHead">Add a song</h2>
+    <div class="edrow"><input id="edTitle" placeholder="Title" autocomplete="off"><select id="edRaga"></select></div>
+    <textarea id="edText" spellcheck="false" autocapitalize="off" autocorrect="off"
+      placeholder="Paste the notation here. For example:&#10;Pallavi&#10;S R G M | P D N S' ||&#10;Sa ri ga ma | pa da ni sa ||"></textarea>
+    <p class="note" id="edStatus"></p>
+    <div><button id="edSave">Save</button><button id="edCancel">Cancel</button></div>
+    <p class="note">Swaras: S R G M P D N (lower case = a quick note). <b>,</b> or <b>-</b> holds a note one count, <b>;</b> two.
+      Upper octave: S' (or Ṡ); lower octave: .D (or Ḍ). Put each line's sahitya on the line under it, one syllable
+      (or -) per swara, and it is shown under the notes. Headings such as Pallavi, Anupallavi, Charanam start sections.
+      Notation copied from a web page (for example shivkumar.org) usually works as it is: meanings and notes are skipped.
+      Your songs stay on this device.</p>
+  </div>
+</div>
+
 <div id="rotate" class="screen">
   <div class="icon">&#9647;</div>
   <div>Please rotate to landscape.</div>
@@ -211,6 +294,7 @@ body.dim #gear { opacity: 0.15; font-size: 15px; }
    own module in a real repo):
      1. CONFIG     : every tunable value
      2. MUSIC      : pure: ragas, swara -> pitch            (@module music)
+     2b. SONGS     : pure: notation parser, fingering       (@module songs)
      3. INFERENCE  : pure: calibration + finger inference   (@module inference)
      4. GESTURES   : pure: octave flick, jaru slide, bend    (@module gestures)
      5. AUDIO      : Web Audio: instruments, voices, jaru glide, cues, drone
@@ -334,10 +418,16 @@ const CONFIG = {
     water: true,            // the screen is a water surface: touches make ripples
     breathing: false,       // breathing guide: a soft light that swells (in) and fades (out)
     breathsPerMin: 6,       // breathing guide speed
+    breathWords: true,      // "breathe in" / "breathe out" in the middle of the light
     mode: 'eyes-free',      // 'eyes-free' | 'visual'
     showZones: false,
     dim: false,
     debug: false,
+  },
+  learn: {
+    song: 'sri-gananatha',  // last song chosen
+    strictOctave: false,    // a note in the wrong octave still counts (the direction still says which flick)
+    tempo: 70,              // Listen: counts (aksharas) per minute
   },
   logging: { persist: false, maxEvents: 50000, maxPersisted: 15000 },
   // Desktop / no-touch default hand (CSS px, relative to the finger centroid).
@@ -391,6 +481,14 @@ const Music = (() => {
     mohanam: {
       name: 'Mohanam', janya: 'Harikambhoji (28)',
       swaras: { Sa: sw('S'), Ri: sw('R2'), Ga: sw('G3'), Ma: null, Pa: sw('P'), Da: sw('D2'), Ni: null, "Sa'": sw("S'") },
+    },
+    malahari: {
+      name: 'Malahari', janya: 'Mayamalavagowla (15)',
+      swaras: { Sa: sw('S'), Ri: sw('R1'), Ga: sw('G3'), Ma: sw('M1'), Pa: sw('P'), Da: sw('D1'), Ni: null, "Sa'": sw("S'") },
+    },
+    ritigowla: {
+      name: 'Ritigowla', janya: 'Kharaharapriya (22)',
+      swaras: { Sa: sw('S'), Ri: sw('R2'), Ga: sw('G2'), Ma: sw('M1'), Pa: sw('P'), Da: sw('D2'), Ni: sw('N2'), "Sa'": sw("S'") },
     },
   };
 
@@ -478,6 +576,364 @@ const Music = (() => {
   return { PITCH_CLASSES, TONIC_NAMES, SLOTS, VARIANTS, RAGAS, tonicMidi, resolveSlot, scale, stepSwara, labelOf, nearestOctave, midiFor, midiToHz, playableMidis };
 })();
 /*@end music*/
+
+/* =====================================================================
+   2b. SONGS (pure: notation parser, octave reading, fingering; unit-tested)
+   ===================================================================== */
+/*@module songs*/
+const Songs = (() => {
+  // Notation, as on shivkumar.org and in most Carnatic books:
+  //   S R G M P D N     swaras, one count each
+  //   s r g m p d n     lower case: a quick note (half a count)
+  //   , or -            hold the previous note one more count; ; holds it two
+  //   | and ||          bar lines
+  //   S' or Ṡ           upper (tara) octave;  .D or Ḍ  lower (mandra) octave
+  // When a song has no octave marks at all, each note takes the octave closest
+  // to the note before it (how the eye reads unmarked notation).
+  const LETTERS = 'SRGMPDN';
+  const SLOT_OF = { S: 'Sa', R: 'Ri', G: 'Ga', M: 'Ma', P: 'Pa', D: 'Da', N: 'Ni' };
+  const NAME_OF = { S: 'Sa', R: 'Ri', G: 'Ga', M: 'Ma', P: 'Pa', D: 'Da', N: 'Ni' };
+  const UP = '̇', DOWN = '̣';
+
+  /** One token -> its notes, or null if it is not swara notation. */
+  function noteToken(tok) {
+    const t = tok.normalize('NFD').replace(/-/g, '');
+    if (!t) return null;
+    const notes = [];
+    let i = 0;
+    while (i < t.length) {
+      let low = false;
+      while (t[i] === '.' || t[i] === '·') { low = true; i++; }
+      const ch = t[i];
+      if (!ch || LETTERS.indexOf(ch.toUpperCase()) < 0) return null;
+      i++;
+      let oct = low ? -1 : 0, marked = low;
+      while (i < t.length && (t[i] === "'" || t[i] === '’' || t[i] === UP || t[i] === DOWN)) {
+        oct += t[i] === DOWN ? -1 : 1; marked = true; i++;
+      }
+      const quick = ch !== ch.toUpperCase();
+      notes.push({ letter: ch.toUpperCase(), oct: marked ? oct : null, dur: quick ? 0.5 : 1, quick });
+    }
+    return notes.length ? notes : null;
+  }
+
+  const isBar = t => /^\|+$/.test(t);
+  const isHold = t => t === ',' || t === ';' || t === '-' || t === '–' || t === '—';
+  const holdLen = t => (t === ';' ? 2 : 1);
+  const tokens = s => String(s || '').replace(/([^\s\-–])[-–]+/g, '$1').replace(/\|\|/g, ' || ').replace(/(^|[^|])\|(?!\|)/g, '$1 | ').replace(/([,;])/g, ' $1 ').trim().split(/\s+/).filter(Boolean);
+
+  /** Every token is notation, with at least two notes: a swara line. */
+  function isSwaraLine(s) {
+    const ts = tokens(s);
+    let notes = 0, bar = false;
+    for (const t of ts) {
+      if (isBar(t)) { bar = true; continue; }
+      if (isHold(t)) continue;
+      const n = noteToken(t);
+      if (!n) return false;
+      notes += n.length;
+    }
+    return notes >= 2 || (notes >= 1 && bar);   // "R |": the wrapped end of a line
+  }
+
+  /**
+   * One line of swaras (+ optional sahitya, one syllable per swara token,
+   * '-' for none) -> { items, notes }. items keep the written layout for
+   * display: {kind:'note', n} | {kind:'hold', text} | {kind:'bar', text}.
+   */
+  function parseLine(sw, lyr) {
+    const ts = tokens(sw);
+    const ls = lyr ? tokens(lyr) : [];
+    const slots = ts.filter(t => !isBar(t)).length;
+    const lyricSlots = ls.filter(t => !isBar(t));
+    const useLyr = lyricSlots.length === slots ? lyricSlots : null;
+    const items = [], notes = [];
+    let k = 0;
+    for (const t of ts) {
+      if (isBar(t)) { items.push({ kind: 'bar', text: t }); continue; }
+      const syl = useLyr ? useLyr[k] : null;
+      k++;
+      if (isHold(t)) {
+        if (notes.length) notes[notes.length - 1].dur += holdLen(t);
+        items.push({ kind: 'hold', text: t === ';' ? ';' : ',' });
+        continue;
+      }
+      const ns = noteToken(t);
+      if (!ns) continue;
+      ns.forEach((n, j) => {
+        n.syl = j === 0 && syl && !/^[-–—]+$/.test(syl) ? syl.replace(/-+$/, '') : '';
+        n.i = notes.length;
+        notes.push(n);
+        items.push({ kind: 'note', n });
+      });
+    }
+    return { items, notes };
+  }
+
+  const HEADING = /^(pallavi|anupallavi|charanam|caranam|mukt\w*|chitt\w*|ettugada\w*|madhyama\w*|swara\w*|sahitya\w*|chitta\s*swaram?)\b/i;
+  const RAGA_ALIASES = {
+    mohanam: /mohana/i, malahari: /malahari/i, ritigowla: /r(i|ee|e)th?i\s*-?\s*gow?la/i,
+    mayamalavagowla: /maya\s*malava/i, shankarabharanam: /s(h)?ankarabhara/i, kharaharapriya: /kharahara/i, kalyani: /kalyani/i,
+  };
+
+  /** Guess the raga from text such as "Ragam: Reethigowlai". -> raga key or null */
+  function guessRaga(text, ragas) {
+    const m = String(text).match(/r(a|aa)gam?\s*[:\-]\s*([^\n(]+)/i);
+    const hay = m ? m[2] : String(text).slice(0, 400);
+    for (const k of Object.keys(RAGA_ALIASES)) if (ragas[k] && RAGA_ALIASES[k].test(hay)) return k;
+    return null;
+  }
+
+  /**
+   * Notation pasted from a web page -> { title, raga, sections:[{name, lines}] , stats }.
+   * Lines that are all swaras are notation (wrapped lines are joined until a
+   * bar line ends them); the lines just after them are taken as the sahitya when
+   * the syllables line up one to one. Headings (Pallavi, Anupallavi, Charanam,
+   * Muktayi swaram, Chittaswaram, (1), (2)...) start sections. Anything else
+   * (meanings, notes) is ignored.
+   */
+  function parseText(text, ragas) {
+    const raw = String(text || '').replace(/\r/g, '').split('\n').map(l => l.replace(/[ \t]/g, ' ').trim());
+    const lines = raw.filter(Boolean);
+    const title = (lines.find(l => /[a-z]/i.test(l) && !isSwaraLine(l)) || 'My song').replace(/\s+/g, ' ').slice(0, 60);
+    const hasHeading = lines.some(l => HEADING.test(l) && l.split(/\s+/).length <= 4);
+    const sections = [];
+    let sec = null, pendSw = [], pendLyr = [], need = 0, stats = { lines: 0, notes: 0, withLyrics: 0 };
+    const flush = () => {
+      if (!pendSw.length) return;
+      if (!sec) { sec = { name: 'Song', lines: [] }; sections.push(sec); }
+      // split the joined swara text into lines at each '||' (a full avartanam) or '|' at the end
+      const sw = pendSw.join(' '), ly = pendLyr.join(' ');
+      const line = parseLine(sw, ly);
+      if (line.notes.length) {
+        sec.lines.push({ sw, lyr: line.notes.some(n => n.syl) ? ly : '' });
+        stats.lines++; stats.notes += line.notes.length;
+        if (line.notes.some(n => n.syl)) stats.withLyrics++;
+      }
+      pendSw = []; pendLyr = []; need = 0;
+    };
+    const slotCount = s => tokens(s).filter(t => !isBar(t)).length;
+    let started = !hasHeading;
+    for (const l of lines) {
+      const words = l.replace(/[:.]+$/, '').split(/\s+/);
+      if (HEADING.test(l) && words.length <= 4) {
+        flush(); started = true;
+        sec = { name: words.join(' ').replace(/[:]/g, ''), lines: [] }; sections.push(sec); continue;
+      }
+      const sub = l.match(/^\((\d+)\)$/);
+      if (sub) { flush(); started = true; const base = sec ? sec.name.replace(/\s+\d+$/, '') : 'Part'; sec = { name: base + ' ' + sub[1], lines: [] }; sections.push(sec); continue; }
+      if (!started) continue;
+      if (isSwaraLine(l)) {
+        // a new swara line after a finished bar (or after the sahitya) starts a new line
+        if (pendLyr.length || /\|\s*$/.test(pendSw[pendSw.length - 1] || '')) flush();
+        pendSw.push(l); need = slotCount(pendSw.join(' '));
+        continue;
+      }
+      if (pendSw.length) {
+        const ts = tokens(l);
+        const lyricish = !/^\(/.test(l) && ts.length && ts.every(t => t.length <= 7) && (ts.some(t => isBar(t) || /^[-–]+$/.test(t)) || ts.length <= 8);
+        if (lyricish && slotCount(pendLyr.join(' ')) < need) { pendLyr.push(l); if (slotCount(pendLyr.join(' ')) >= need) flush(); continue; }
+        flush();
+      }
+    }
+    flush();
+    return { title, raga: guessRaga(text, ragas || {}), sections: sections.filter(s => s.lines.length), stats };
+  }
+
+  /** Semitones above Sa of a letter in a raga, or null if the raga has no such swara. */
+  function semiOf(letter, raga) {
+    const e = raga && raga.swaras[SLOT_OF[letter]];
+    return e ? e.semi : null;
+  }
+
+  /**
+   * A song -> a flat list of playable notes with pitch and fingering.
+   * song: { raga, sections:[{name, lines:[{sw, lyr}]}] }, ragas: Music.RAGAS
+   */
+  function compile(song, ragas) {
+    const raga = ragas[song.raga];
+    const sections = song.sections.map(s => ({ name: s.name, lines: s.lines.map(l => parseLine(l.sw, l.lyr)) }));
+    const marked = sections.some(s => s.lines.some(l => l.notes.some(n => n.oct !== null)));
+    const all = [];
+    sections.forEach((s, si) => s.lines.forEach((l, li) => l.notes.forEach(n => {
+      n.semi = null;
+      const base = semiOf(n.letter, raga);
+      if (base === null) { n.skip = true; return; }
+      all.push({ si, li, ni: n.i, n, base });
+    })));
+    const octs = marked ? all.map(x => x.n.oct || 0) : inferOctaves(all.map(x => x.base), scaleOf(raga));
+    all.forEach((x, k) => {
+      const n = x.n, oct = octs[k];
+      n.octave = oct;
+      n.semi = x.base + 12 * oct;
+      n.finger = fingering(n.letter, oct);
+    });
+    const missing = sections.reduce((a, s) => a + s.lines.reduce((b, l) => b + l.notes.filter(n => n.skip).length, 0), 0);
+    return { sections, flat: all.map(({ si, li, ni, n }) => ({ si, li, ni, n })), missing, inferred: !marked };
+  }
+
+  const scaleOf = raga => Object.keys(SLOT_OF).map(L => semiOf(L, raga)).filter(v => v !== null).sort((a, b) => a - b);
+
+  /**
+   * Octaves for unmarked notation: the smoothest melody, counted in raga steps
+   * (Ni down to Sa is one step, not one semitone), a little against leaving the
+   * middle octave, and kept between lower Pa and upper Pa, the usual range of a
+   * song. Solved over the whole song at once (Viterbi), so a run that dips below
+   * Sa comes back up instead of drifting into the low octave.
+   * bases: semitones above Sa (0..11) -> octaves (-1, 0, 1)
+   */
+  function inferOctaves(bases, scale) {
+    const OCTS = [-1, 0, 1], LO = -5, HI = 19, AWAY = 0.25, OUT = 20;
+    const n = scale.length;
+    const pos = (b, o) => { const i = scale.indexOf(b); return (i < 0 ? scale.filter(x => x < b).length : i) + n * o; };
+    const local = (b, o) => AWAY * Math.abs(o) + (b + 12 * o < LO || b + 12 * o > HI ? OUT : 0);
+    if (!bases.length) return [];
+    let cost = OCTS.map(o => local(bases[0], o) + (o === 0 ? 0 : 1)), back = [];
+    for (let k = 1; k < bases.length; k++) {
+      const nc = [], bk = [];
+      for (const o of OCTS) {
+        let best = Infinity, arg = 0;
+        OCTS.forEach((p, j) => {
+          const c = cost[j] + Math.abs(pos(bases[k], o) - pos(bases[k - 1], p));
+          if (c < best - 1e-9) { best = c; arg = j; }
+        });
+        nc.push(best + local(bases[k], o)); bk.push(arg);
+      }
+      cost = nc; back.push(bk);
+    }
+    let j = cost.indexOf(Math.min(...cost));
+    const out = new Array(bases.length);
+    for (let k = bases.length - 1; k >= 0; k--) { out[k] = OCTS[j]; if (k) j = back[k - 1][j]; }
+    return out;
+  }
+
+  /** A compiled line back to notation with explicit octave marks (for editing a copy). */
+  function lineText(line) {
+    const sw = line.items.map(it => it.kind === 'note'
+      ? (it.n.octave < 0 ? '.'.repeat(-it.n.octave) : '') + (it.n.quick ? it.n.letter.toLowerCase() : it.n.letter) + (it.n.octave > 0 ? "'".repeat(it.n.octave) : '')
+      : it.text).join(' ');
+    const ly = line.notes.some(n => n.syl) ? line.items.filter(it => it.kind !== 'bar').map(it => (it.kind === 'note' && it.n.syl) || '-') : null;
+    return { sw, lyr: ly ? ly.join(' ') : '' };
+  }
+
+  /**
+   * Which finger plays a swara: bottom half Sa Ri Ga Ma, top half Pa Da Ni Sa',
+   * index -> little. Upper Sa is the top little finger; other octaves are a
+   * flick (up = higher, down = lower).
+   * -> { half, finger, flick, playable }
+   */
+  const FINGERS = ['index', 'middle', 'ring', 'little'];
+  function fingering(letter, oct) {
+    if (letter === 'S' && oct >= 1) return { half: 'upper', finger: 'little', flick: oct - 1, playable: oct - 1 <= 1 };
+    const i = 'SRGM'.indexOf(letter);
+    if (i >= 0) return { half: 'lower', finger: FINGERS[i], flick: oct, playable: Math.abs(oct) <= 1 };
+    return { half: 'upper', finger: FINGERS['PDN'.indexOf(letter)], flick: oct, playable: Math.abs(oct) <= 1 };
+  }
+
+  /** "Ga", "Ri (upper)", "Da (lower)" */
+  function noteName(n) {
+    return NAME_OF[n.letter] + (n.octave > 0 ? (n.letter === 'S' && n.octave === 1 ? "'" : ' (upper)') : n.octave < 0 ? ' (lower)' : '');
+  }
+  /** The swara letter with an octave dot, for the lesson strip. */
+  function glyph(n) {
+    const o = n.octave == null ? (n.oct || 0) : n.octave;
+    const L = n.quick ? n.letter.toLowerCase() : n.letter;
+    return L + (o > 0 ? UP.repeat(o) : o < 0 ? DOWN.repeat(-o) : '');
+  }
+  /** "bottom · ring finger · flick up" */
+  function direction(n) {
+    const f = n.finger;
+    if (!f) return '';
+    return `${f.half === 'lower' ? 'bottom' : 'top'} · ${f.finger} finger${f.flick > 0 ? ' · flick up' : f.flick < 0 ? ' · flick down' : ''}`;
+  }
+
+  /** Does a played pitch (semitones above middle Sa) match the target note? */
+  function matches(playedSemi, n, strictOctave) {
+    const d = Math.round(playedSemi) - n.semi;
+    return strictOctave ? d === 0 : ((d % 12) + 12) % 12 === 0;
+  }
+
+  // ---- built-in songs (public domain compositions) ---------------------------
+  const LAM = [
+    { sw: "S , | R M G R || S R | G R S , ||", lyr: 'Lam - | bo - dha ra || la ku | mi ka ra - ||' },
+  ];
+  const BUILT_IN = [
+    {
+      id: 'sri-gananatha', title: 'Sri Gananatha (Lambodara)', raga: 'malahari', tala: 'Rupakam',
+      composer: 'Purandara Dasa', kind: 'Geetham', tempo: 72,
+      source: 'Ganamrutha Bodhini p.56 via dhanyasy.org; shivkumar.org/music/varnams/lambodara-geetham.htm',
+      sections: [
+        { name: 'Pallavi', lines: [
+          { sw: "M P | D S' S' R' || R' S' | D P M P ||", lyr: 'Sree - | Ga na na tha || sin dhu | - ra var na ||' },
+          { sw: 'R M | P D M P || D P | M G R S ||', lyr: 'Ka ru | na sa ga ra || ka ri | va dha - na ||' },
+          ...LAM,
+          { sw: 'R M | P D M P || D P | M G R S ||', lyr: 'Am - | ba - su tha || a ma | ra vi nu tha ||' },
+          ...LAM,
+        ] },
+        { name: 'Charanam 1', lines: [
+          { sw: "M P | D S' S' R' || R' S' | D P M P ||", lyr: 'Sid dha | cha - ra na || ga na | se - vi tha ||' },
+          { sw: 'R M | P D M P || D P | M G R S ||', lyr: 'Sid dhi | vi na ya ka || the - | na mo na mo ||' },
+          ...LAM,
+        ] },
+        { name: 'Charanam 2', lines: [
+          { sw: "M P | D S' S' R' || R' S' | D P M P ||", lyr: 'Sa ka | la vi dya - || - dhi | pu - ji tha ||' },
+          { sw: 'R M | P D M P || D P | M G R S ||', lyr: 'Sar - | vo - tta ma || the - | na mo na mo ||' },
+          ...LAM,
+        ] },
+      ],
+    },
+    {
+      id: 'ninnukori-mohanam', title: 'Ninnukori (Mohanam varnam)', raga: 'mohanam', tala: 'Adi',
+      composer: 'Ramnad Srinivasa Iyengar', kind: 'Varnam', tempo: 80,
+      source: 'shivkumar.org/music/varnams/ninnukori.htm (octaves read from the melody: check against the class recording)',
+      sections: [
+        { name: 'Pallavi', lines: [
+          { sw: "G , G , R , , , S S R R G G R R |", lyr: 'Nin - nu - ko - - - ri - - - - - - -' },
+          { sw: "S R G R S R S .D | S R G P G R S R ||", lyr: 'Yu - - - nna - - - nu - - - ra - - -' },
+          { sw: "G P G G R S R G R R S .D S R G R |", lyr: 'Ni - - - - - ki - - - - - la - - -' },
+          { sw: "G P G P D P D S' | D D P G D P G R ||", lyr: 'lo - - ka - - na - - - - ya - - ka -' },
+        ] },
+        { name: 'Anupallavi', lines: [
+          { sw: "G , G , P , , , G G P P D D P , |", lyr: 'Nan - nu - pa - - - li - - - - im pa -' },
+          { sw: "D S' D D P G D P | D G D P G R S R ||", lyr: 'Sa - - - - - ma - - ya - - mu - ra -' },
+          { sw: "G G P P D P D S' D S' R' S' G' R' , S' |", lyr: 'Na - - - - - mee - - tha - - kru - - pa' },
+          { sw: "D S' R' S' , D P D | S' D , P G R S R ||", lyr: '- - ju - - - - - da - - - ra - - -' },
+        ] },
+        { name: 'Muktayi swaram', lines: [
+          { sw: "G , R G R S R , S R S G R G S R |" },
+          { sw: "S .D S R G R G P | G P D , P , , , ||" },
+          { sw: "G P D P D S' R' G' R' , G' S' , R' D , |" },
+          { sw: "S' P , D S' R' G' S' | , D P , G R S R ||" },
+        ] },
+        { name: 'Charanam', lines: [
+          { sw: "G , G , G P G R R G P G P , , , |", lyr: 'San - nu - tha - - - nga - - - Sree - - -' },
+          { sw: "G G D D P , G G | D P G P G R S R ||", lyr: 'ni - - - - - va - - - sa - - - - -' },
+        ] },
+        { name: 'Chittaswaram 1', lines: [
+          { sw: "G , , , R , S , R , , , .D , , , |" },
+          { sw: "R , .D , S , , , | R , , , G , R , ||" },
+        ] },
+        { name: 'Chittaswaram 2', lines: [
+          { sw: "G , G R G R S R G , G P D D S' R' |" },
+          { sw: "G' , G' G' D P G R | G , G S' D P G R ||" },
+        ] },
+        { name: 'Chittaswaram 3', lines: [
+          { sw: "P , D D P , G R S , R G R , S .D |" },
+          { sw: "S , R G P , D , | S' S' , D P , G R ||" },
+        ] },
+        { name: 'Chittaswaram 4', lines: [
+          { sw: "S , R G R S R S .D S D P G R S R |" },
+          { sw: "S , , , , , S S | R R G G P P D D ||" },
+          { sw: "S' R' G' R' G' R' D S' R' S' R' S' P D S' D |" },
+          { sw: "S' D G P D P D P | R' S' D P G R S R ||" },
+        ] },
+      ],
+    },
+  ];
+
+  return { LETTERS, BUILT_IN, noteToken, tokens, isSwaraLine, parseLine, parseText, guessRaga, semiOf, compile, inferOctaves, lineText, fingering, noteName, glyph, direction, matches };
+})();
+/*@end songs*/
 
 /* =====================================================================
    3. INFERENCE (pure)
@@ -1605,15 +2061,16 @@ const Input = (() => {
     el.addEventListener('pointerup', pend);
     el.addEventListener('pointercancel', pend);
 
-    window.addEventListener('keydown', ev => { if (ev.repeat) { if (ev.code === 'Space') ev.preventDefault(); return; } handlers.key(ev); });
-    window.addEventListener('keyup', ev => handlers.keyup(ev));
+    const typing = ev => ev.target && ev.target.closest && ev.target.closest('input, textarea, select');
+    window.addEventListener('keydown', ev => { if (typing(ev)) return; if (ev.repeat) { if (ev.code === 'Space') ev.preventDefault(); return; } handlers.key(ev); });
+    window.addEventListener('keyup', ev => { if (!typing(ev)) handlers.keyup(ev); });
 
     // Kill browser gestures everywhere: zoom, long-press menu, double-tap, scroll.
-    const stop = e => e.preventDefault();
+    const stop = e => { if (!(e.target.closest && e.target.closest('#songEditor'))) e.preventDefault(); };
     document.addEventListener('contextmenu', stop);
     document.addEventListener('gesturestart', stop);
     document.addEventListener('dblclick', stop);
-    document.addEventListener('touchmove', e => { if (!e.target.closest || !e.target.closest('#menu')) e.preventDefault(); }, opt);
+    document.addEventListener('touchmove', e => { if (!e.target.closest || !e.target.closest('#menu, #songEditor')) e.preventDefault(); }, opt);
   }
 
   return { attach, live };
@@ -1679,17 +2136,19 @@ const Surface = (() => {
 
   function paint() {
     const d = img.data, c = cols, water = waterOn();
-    // breathing light: a soft disc whose size and brightness follow the breath
+    // breathing light: a warm disc with a brighter rim; it grows and brightens
+    // on the in-breath and shrinks and dims on the out-breath
     const lvl = CONFIG.ui.breathing ? breathLevel : 0;
-    const rad = 0.28 + 0.42 * lvl, gain = 0.25 + 0.75 * lvl;
+    const rad = 0.2 + 0.55 * lvl, gain = 0.35 + 0.65 * lvl, rim = 0.45 + 0.55 * lvl;
     for (let y = 0; y < rows; y++) {
       for (let x = 0; x < c; x++) {
         const i = y * c + x;
         let r = BASE[0], gg = BASE[1], b = BASE[2];
-        if (lvl > 0) {
+        if (CONFIG.ui.breathing) {
           const t = radial[i] / rad;
-          const w = t >= 1 ? 0 : (1 - t * t) * (1 - t * t) * gain;
-          r += 26 * w; gg += 52 * w; b += 62 * w;
+          const w = t >= 1 ? 0 : (1 - t * t) * gain;
+          const e = Math.abs(t - 1) < 0.07 ? (1 - Math.abs(t - 1) / 0.07) * rim : 0;   // the rim
+          r += 120 * w + 95 * e; gg += 84 * w + 72 * e; b += 34 * w + 36 * e;
         }
         if (water && x > 0 && y > 0 && x < c - 1 && y < rows - 1) {
           const sx = cur[i + 1] - cur[i - 1], sy = cur[i + c] - cur[i - c];
@@ -1750,7 +2209,7 @@ const Surface = (() => {
   function up(points) { for (const p of points) lastDrop.delete(p.id); }
 
   function init() { resize(); window.addEventListener('resize', resize); }
-  return { init, wake, down, move, up, drop, get running() { return running; }, get breathLevel() { return breathLevel; } };
+  return { init, wake, down, move, up, drop, get running() { return running; }, get breathLevel() { return breathLevel; }, get breathPhase() { return breath; } };
 })();
 
 /* =====================================================================
@@ -1812,6 +2271,322 @@ const Guide = (() => {
 })();
 
 /* =====================================================================
+   LEARN A SONG
+   The song's swaras run along the top of the screen with the sahitya under
+   them. The next note says which half and which finger plays it (and the
+   flick for another octave), and its finger's place on the glass glows.
+   The lesson moves on when that swara is played, by tap, slide or jaru.
+   Listen (♪) plays the line at an even pace, rippling the water where each
+   finger goes. Songs pasted in by the player stay on this device.
+   ===================================================================== */
+const Learn = (() => {
+  const $ = id => document.getElementById(id);
+  const SONGS_KEY = 'jdg.songs.v1';
+  let app = null, song = null, comp = null, pos = 0, active = false;
+  let lineKey = '', cells = [], lastAdvance = { id: null, pos: -1 }, missAt = 0, doneAt = 0;
+  let listen = null;              // { timers, at } while ♪ plays
+  let editing = null;             // song being edited (null = new)
+
+  // ---- song store ------------------------------------------------------------
+  function userSongs() { try { return JSON.parse(localStorage.getItem(SONGS_KEY)) || []; } catch (e) { return []; } }
+  function saveUserSongs(a) { try { localStorage.setItem(SONGS_KEY, JSON.stringify(a)); } catch (e) {} }
+  const allSongs = () => [...Songs.BUILT_IN, ...userSongs()];
+  const findSong = id => allSongs().find(s => s.id === id) || Songs.BUILT_IN[0];
+
+  // ---- lesson ----------------------------------------------------------------
+  const cur = () => (comp && comp.flat[pos]) || null;
+  const lineOf = f => comp.sections[f.si].lines[f.li];
+
+  function start(id) {
+    stopListen();
+    song = findSong(id || CONFIG.learn.song);
+    CONFIG.learn.song = song.id;
+    if (CONFIG.music.raga !== song.raga && Music.RAGAS[song.raga]) app.setRaga(song.raga);
+    comp = Songs.compile(song, Music.RAGAS);
+    pos = 0; lineKey = ''; active = true; doneAt = 0;
+    $('lesson').hidden = false; $('lessonCtl').hidden = false;
+    render();
+  }
+  function stop() {
+    stopListen();
+    active = false;
+    $('lesson').hidden = true; $('lessonCtl').hidden = true;
+  }
+
+  function lineStart(si, li) { return comp.flat.findIndex(f => f.si === si && f.li === li); }
+  function gotoLine(delta) {
+    stopListen();
+    const f = cur() || comp.flat[comp.flat.length - 1];
+    // every (section, line) in order
+    const lines = [];
+    comp.sections.forEach((s, si) => s.lines.forEach((l, li) => { if (l.notes.some(n => !n.skip)) lines.push([si, li]); }));
+    let k = lines.findIndex(([si, li]) => si === f.si && li === f.li);
+    if (delta < 0 && pos > lineStart(f.si, f.li) && doneAt === 0) delta = 0;   // ◀ first goes back to the start of this line
+    k = Math.max(0, Math.min(lines.length - 1, k + delta));
+    pos = lineStart(lines[k][0], lines[k][1]); doneAt = 0;
+    render();
+  }
+
+  /** A note was played (semitones above middle Sa). shift: an octave flick of a note already played. */
+  function played(semi, id, shift) {
+    if (!active || semi == null) return;
+    if (listen) stopListen();
+    const f = cur();
+    if (!f) return;
+    if (shift && lastAdvance.id === id && lastAdvance.pos === pos - 1) return;   // that note already counted
+    if (Songs.matches(semi, f.n, CONFIG.learn.strictOctave)) {
+      lastAdvance = { id, pos };
+      const before = f;
+      pos++;
+      if (pos >= comp.flat.length) { doneAt = performance.now(); pos = comp.flat.length; Feedback.stageOk(); }
+      else if (comp.flat[pos].li !== before.li || comp.flat[pos].si !== before.si) Feedback.note();
+      render();
+    } else missAt = performance.now();
+  }
+
+  function render() {
+    if (!active) return;
+    if (pos >= comp.flat.length) {
+      $('lessonMeta').textContent = `${song.title} · ${Music.RAGAS[song.raga] ? Music.RAGAS[song.raga].name : song.raga}`;
+      $('lessonNext').innerHTML = '<span class="sw">Song complete.</span> ▶ plays it again from the start.';
+      cells.forEach(c => { c.el.classList.remove('cur'); c.el.classList.add('done'); });
+      return;
+    }
+    const f = cur(), line = lineOf(f), sec = comp.sections[f.si];
+    const key = f.si + ':' + f.li;
+    if (key !== lineKey) {
+      lineKey = key;
+      const track = $('lessonTrack');
+      track.textContent = ''; cells = [];
+      for (const it of line.items) {
+        const el = document.createElement('span');
+        if (it.kind === 'bar') { el.className = 'bar'; el.textContent = it.text; }
+        else {
+          el.className = 'c' + (it.kind === 'hold' ? ' h' : '') + (it.kind === 'note' && it.n.skip ? ' skip' : '');
+          const b = document.createElement('b'), i = document.createElement('i');
+          b.textContent = it.kind === 'note' ? Songs.glyph(it.n) : it.text;
+          i.textContent = it.kind === 'note' ? it.n.syl : '';
+          el.append(b, i);
+          if (it.kind === 'note') cells.push({ el, n: it.n });
+        }
+        track.appendChild(el);
+      }
+      const nLines = sec.lines.length;
+      $('lessonMeta').textContent = `${song.title} · ${Music.RAGAS[song.raga] ? Music.RAGAS[song.raga].name : song.raga} · ${sec.name}${nLines > 1 ? ` · line ${f.li + 1} of ${nLines}` : ''}`;
+    }
+    let curEl = null;
+    for (const c of cells) {
+      const done = c.n.i < f.ni, now = c.n === f.n;
+      c.el.classList.toggle('done', done);
+      c.el.classList.toggle('cur', now);
+      if (now) curEl = c.el;
+    }
+    // keep the current note in the middle of the strip
+    const strip = $('lessonTrack').parentElement, track = $('lessonTrack');
+    const sw = strip.clientWidth, tw = track.scrollWidth;
+    let x = (sw - tw) / 2;
+    if (tw > sw && curEl) x = Math.max(sw - tw - 8, Math.min(8, sw / 2 - curEl.offsetLeft - curEl.offsetWidth / 2));
+    track.style.transform = `translateX(${Math.round(x)}px)`;
+
+    const n = f.n, nx = comp.flat[pos + 1];
+    const fl = n.finger.flick > 0 ? '<span class="fl">↑ flick up</span>' : n.finger.flick < 0 ? '<span class="fl">↓ flick down</span>' : '';
+    const then = nx && nx.si === f.si && nx.li === f.li ? `<span class="then">then ${Songs.noteName(nx.n)}</span>` : '';
+    $('lessonNext').innerHTML = `<span class="sw">${Songs.noteName(n)}</span>${n.finger.half === 'lower' ? 'bottom' : 'top'} · ${n.finger.finger} finger ${fl}${then}`;
+  }
+
+  // ---- listen & hint ---------------------------------------------------------
+  function stopListen() {
+    if (!listen) return;
+    listen.timers.forEach(clearTimeout);
+    listen = null;
+    render();
+  }
+  function zoneOf(n) {
+    const st = app.state();
+    if (!st.model || !n.finger) return null;
+    const H = st.model.halves[n.finger.half];
+    return H && H.zones[n.finger.finger];
+  }
+  function sound(n, ms) {
+    app.playNote(n.semi, ms);
+    const z = zoneOf(n);
+    if (z) Surface.drop(z.x, z.y, 4, 2.2);
+  }
+  function listenLine() {
+    if (listen) return stopListen();
+    if (pos >= comp.flat.length) pos = 0;
+    const f = cur(), line = lineOf(f), notes = line.notes.filter(n => !n.skip);
+    pos = lineStart(f.si, f.li); doneAt = 0;
+    const beat = 60000 / Math.max(20, CONFIG.learn.tempo);
+    const timers = [];
+    let t = 150;
+    listen = { timers, at: null };
+    for (const n of notes) {
+      const at = t;
+      timers.push(setTimeout(() => {
+        if (!listen) return;
+        listen.at = n;
+        sound(n, Math.max(120, n.dur * beat * 0.95));
+        markListen(n);
+      }, at));
+      t += n.dur * beat;
+    }
+    timers.push(setTimeout(() => { listen = null; render(); }, t + 200));
+  }
+  function markListen(n) {
+    for (const c of cells) { c.el.classList.toggle('cur', c.n === n); c.el.classList.toggle('done', c.n.i < n.i); }
+  }
+  function hint() {
+    stopListen();
+    const f = cur();
+    if (f) sound(f.n, 700);
+  }
+
+  // ---- drawing (called from the UI frame) -------------------------------------
+  function draw(g, st) {
+    if (!active || st.phase !== 'play' || !st.model) return;
+    const now = performance.now();
+    const f = listen && listen.at ? { n: listen.at } : cur();
+    if (!f) return;
+    const nx = !listen && comp.flat[pos + 1];
+    if (nx) ring(g, st, nx.n, now, true);
+    ring(g, st, f.n, now, false);
+  }
+  function ring(g, st, n, now, faint) {
+    const H = st.model.halves[n.finger.half], z = H && H.zones[n.finger.finger];
+    if (!z) return;
+    const r = H.spacing * 0.42;
+    if (faint) {
+      g.setLineDash([4, 6]); g.strokeStyle = 'rgba(255,217,138,0.28)'; g.lineWidth = 1.5;
+      g.beginPath(); g.arc(z.x, z.y, r * 0.8, 0, Math.PI * 2); g.stroke(); g.setLineDash([]);
+      return;
+    }
+    const pulse = 0.5 + 0.5 * Math.sin(now / 260);
+    const miss = now - missAt < 450;
+    g.fillStyle = miss ? 'rgba(255,140,90,0.30)' : `rgba(255,205,110,${0.16 + 0.12 * pulse})`;
+    g.beginPath(); g.arc(z.x, z.y, r, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = miss ? 'rgba(255,150,100,0.95)' : `rgba(255,217,138,${0.6 + 0.35 * pulse})`;
+    g.lineWidth = 2.5;
+    g.beginPath(); g.arc(z.x, z.y, r + 3 * pulse, 0, Math.PI * 2); g.stroke();
+    g.fillStyle = 'rgba(255,230,170,0.95)';
+    g.font = '600 15px -apple-system, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(Songs.noteName(n).replace(' (upper)', '').replace(' (lower)', ''), z.x, z.y);
+    if (n.finger.flick) {
+      const up = n.finger.flick > 0, y0 = z.y + (up ? -1 : 1) * (r + 10), y1 = y0 + (up ? -1 : 1) * (14 + 6 * pulse);
+      g.strokeStyle = 'rgba(159,211,255,0.95)'; g.lineWidth = 2.5;
+      g.beginPath(); g.moveTo(z.x, y0); g.lineTo(z.x, y1);
+      g.moveTo(z.x - 6, y1 + (up ? 6 : -6)); g.lineTo(z.x, y1); g.lineTo(z.x + 6, y1 + (up ? 6 : -6)); g.stroke();
+    }
+  }
+
+  // ---- menu: song picker -----------------------------------------------------
+  function fillPicker() {
+    const sel = $('songSel');
+    sel.textContent = '';
+    for (const s of allSongs()) sel.add(new Option((s.user ? '★ ' : '') + s.title, s.id));
+    sel.value = findSong(CONFIG.learn.song).id;
+    info();
+  }
+  function info() {
+    const s = findSong($('songSel').value);
+    const r = Music.RAGAS[s.raga];
+    $('songInfo').textContent = [s.kind, r ? r.name : s.raga, s.tala, s.composer].filter(Boolean).join(' · ') + (s.source ? ` — notation: ${s.source}` : '') + (s.user ? ' (yours, on this device)' : '');
+    $('btnSongDel').hidden = !s.user;
+    $('btnSongEdit').textContent = s.user ? 'Edit' : 'Edit a copy';
+  }
+
+  // ---- song editor -------------------------------------------------------------
+  function songText(s) {
+    const c = Songs.compile(s, Music.RAGAS);
+    const out = [];
+    c.sections.forEach(sec => {
+      out.push(sec.name);
+      sec.lines.forEach(l => { const t = Songs.lineText(l); out.push(t.sw); if (t.lyr) out.push(t.lyr); });
+      out.push('');
+    });
+    return out.join('\n');
+  }
+  function openEditor(s) {
+    editing = s || null;
+    const sel = $('edRaga');
+    if (!sel.options.length) for (const [k, r] of Object.entries(Music.RAGAS)) sel.add(new Option(r.name, k));
+    $('edTitle').value = s ? (s.user ? s.title : s.title + ' (my copy)') : '';
+    $('edRaga').value = s ? s.raga : CONFIG.music.raga;
+    $('edText').value = s ? songText(s) : '';
+    $('edTitle').dataset.auto = s ? '' : '1';
+    $('edRaga').dataset.auto = s ? '' : '1';
+    $('edHead').textContent = s ? (s.user ? 'Edit song' : 'Edit a copy') : 'Add a song';
+    $('menu').hidden = true;
+    $('songEditor').hidden = false;
+    check();
+  }
+  function check() {
+    const text = $('edText').value;
+    const r = Songs.parseText(text, Music.RAGAS);
+    if ($('edTitle').dataset.auto && text.trim()) $('edTitle').value = r.title;
+    if ($('edRaga').dataset.auto && r.raga) $('edRaga').value = r.raga;
+    const n = r.stats.notes;
+    const c = n ? Songs.compile({ raga: $('edRaga').value, sections: r.sections }, Music.RAGAS) : null;
+    $('edStatus').textContent = !text.trim() ? 'Paste the swaras (with the sahitya lines under them, if you have them).'
+      : !n ? 'No swara lines found yet. Lines should look like: S R G M | P D N S\' ||'
+      : `Found ${n} notes in ${r.stats.lines} lines` + (r.sections.length ? ` (${r.sections.map(x => x.name).join(', ')})` : '') +
+        (r.stats.withLyrics ? `, sahitya on ${r.stats.withLyrics} lines` : '') + '.' +
+        (c && c.missing ? ` ${c.missing} notes are not in ${Music.RAGAS[$('edRaga').value].name} and will be skipped: check the raga.` : '') +
+        (c && c.inferred ? ' No octave marks: octaves are read from the melody (add \' for upper, . before for lower, to fix one).' : '');
+    $('edSave').disabled = !n;
+    return r;
+  }
+  function saveEditor() {
+    const r = check();
+    if (!r.stats.notes) return;
+    const songs = userSongs();
+    const s = { id: editing && editing.user ? editing.id : 'u' + Date.now().toString(36), user: true,
+      title: ($('edTitle').value || r.title).trim().slice(0, 60), raga: $('edRaga').value, kind: editing ? editing.kind : '', tala: editing ? editing.tala : '',
+      composer: editing ? editing.composer : '', source: editing && editing.source ? editing.source : '', sections: r.sections };
+    const i = songs.findIndex(x => x.id === s.id);
+    if (i >= 0) songs[i] = s; else songs.push(s);
+    saveUserSongs(songs);
+    CONFIG.learn.song = s.id; app.saveSettings();
+    $('songEditor').hidden = true;
+    fillPicker();
+    $('menu').hidden = false;
+  }
+
+  function init(a) {
+    app = a;
+    $('songSel').onchange = () => { CONFIG.learn.song = $('songSel').value; app.saveSettings(); info(); };
+    $('btnLearn').onclick = () => {
+      if (app.state().phase !== 'play') { $('songInfo').textContent = 'Finish the hand calibration first, then start the lesson.'; return; }
+      $('menu').hidden = true; start($('songSel').value);
+    };
+    $('btnSongAdd').onclick = () => openEditor(null);
+    $('btnSongEdit').onclick = () => openEditor(findSong($('songSel').value));
+    $('btnSongDel').onclick = () => {
+      const id = $('songSel').value;
+      if (!confirm('Delete this song from this device?')) return;
+      saveUserSongs(userSongs().filter(s => s.id !== id));
+      if (song && song.id === id) stop();
+      CONFIG.learn.song = Songs.BUILT_IN[0].id; app.saveSettings();
+      fillPicker();
+    };
+    $('edText').oninput = () => check();
+    $('edTitle').oninput = () => { $('edTitle').dataset.auto = ''; };
+    $('edRaga').onchange = () => { $('edRaga').dataset.auto = ''; check(); };
+    $('edSave').onclick = saveEditor;
+    $('edCancel').onclick = () => { $('songEditor').hidden = true; $('menu').hidden = false; };
+    $('lsExit').onclick = stop;
+    $('lsPrev').onclick = () => gotoLine(-1);
+    $('lsNext').onclick = () => { if (pos >= comp.flat.length) { pos = 0; doneAt = 0; lineKey = ''; render(); } else gotoLine(1); };
+    $('lsListen').onclick = () => { AudioEngine.ensureRunning(); listenLine(); };
+    $('lsHint').onclick = () => { AudioEngine.ensureRunning(); hint(); };
+    window.addEventListener('resize', () => { lineKey = ''; render(); });
+    fillPicker();
+  }
+
+  return { init, start, stop, played, draw, get active() { return active; } };
+})();
+
+/* =====================================================================
    9. UI (settings menu, canvas: ripples, zones, debug overlay)
    ===================================================================== */
 const UI = (() => {
@@ -1822,6 +2597,10 @@ const UI = (() => {
   const lat = { samples: [], last: null };
 
   const SETTINGS = [
+    { section: 'Learn a song' },
+    { node: 'learnBox' },
+    { key: 'learn.strictOctave', label: 'Octave must match', type: 'check' },
+    { key: 'learn.tempo', label: 'Listen speed', type: 'range', min: 30, max: 160, step: 5, show: v => `${v} / min` },
     { section: 'Sound' },
     { key: 'audio.instrument', label: 'Instrument', type: 'select', options: () => Object.entries(CONFIG.instruments).map(([k, i]) => [k, i.name]) },
     { key: 'music.raga', label: 'Raga', type: 'select', options: () => Object.entries(Music.RAGAS).map(([k, r]) => [k, r.name]) },
@@ -1851,6 +2630,7 @@ const UI = (() => {
     { key: 'ui.water', label: 'Water surface (ripples where you touch)', type: 'check' },
     { key: 'ui.breathing', label: 'Breathing guide', type: 'check' },
     { key: 'ui.breathsPerMin', label: 'Breathing speed', type: 'range', min: 3, max: 12, step: 0.5, show: v => `${v} / min` },
+    { key: 'ui.breathWords', label: 'Show "breathe in / out"', type: 'check' },
     { section: 'Display' },
     { key: 'ui.mode', label: 'Mode', type: 'select', options: () => [['eyes-free', 'Eyes-free'], ['visual', 'Visual (labels)']] },
     { key: 'ui.showZones', label: 'Show finger zones', type: 'check' },
@@ -1977,6 +2757,13 @@ const UI = (() => {
       g.fillStyle = 'rgba(201,168,106,0.035)';
       g.fillRect(0, calibHalf === 'lower' ? innerHeight / 2 : 0, innerWidth, innerHeight / 2);
     }
+    if (CONFIG.ui.breathing && CONFIG.ui.breathWords && st.phase === 'play') {
+      const ph = Surface.breathPhase, lvl = Surface.breathLevel;
+      g.fillStyle = `rgba(255,236,200,${0.35 + 0.4 * lvl})`;
+      g.font = `300 ${Math.round(18 + 8 * lvl)}px -apple-system, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText(ph < 0.5 ? 'breathe in' : 'breathe out', innerWidth / 2, innerHeight / 2);
+    }
+    Learn.draw(g, st);
     if (CONFIG.ui.dim && !CONFIG.ui.debug) { ripples.length = 0; return; }
     const debug = CONFIG.ui.debug;
     if (st.model && (CONFIG.ui.showZones || debug) && st.phase === 'play') drawZones(st.model, debug);
@@ -2043,9 +2830,10 @@ const UI = (() => {
    ===================================================================== */
 const App = (() => {
   const SETTINGS_KEY = 'jdg.settings.v1', SHAPE_KEY = 'jdg.shapes.v2', SEEN_KEY = 'jdg.seen.v1';
-  const PERSISTED = ['audio.instrument', 'music.raga', 'music.tonic', 'music.missingSlot', 'audio.masterVolume', 'drone.enabled', 'drone.volume', 'drone.type', 'ui.water', 'ui.breathing', 'ui.breathsPerMin',
+  const PERSISTED = ['audio.instrument', 'music.raga', 'music.tonic', 'music.missingSlot', 'audio.masterVolume', 'drone.enabled', 'drone.volume', 'drone.type', 'ui.water', 'ui.breathing', 'ui.breathsPerMin', 'ui.breathWords',
     'layout.handedness', 'gestures.octaveMode', 'gestures.thumbJaru', 'gestures.jaruGlideMs', 'gestures.slideNotes', 'gestures.jaruStepFactor', 'gestures.gamakam',
-    'feedback.haptics', 'feedback.fretHaptic', 'feedback.fretClickSound', 'feedback.halfCue', 'feedback.edgeTick', 'feedback.cueVolume', 'ui.mode', 'ui.showZones', 'ui.dim', 'ui.debug', 'logging.persist'];
+    'feedback.haptics', 'feedback.fretHaptic', 'feedback.fretClickSound', 'feedback.halfCue', 'feedback.edgeTick', 'feedback.cueVolume', 'ui.mode', 'ui.showZones', 'ui.dim', 'ui.debug', 'logging.persist',
+    'learn.song', 'learn.strictOctave', 'learn.tempo'];
   const isTouchDevice = (navigator.maxTouchPoints || 0) > 0 || 'ontouchstart' in window;
 
   let phase = 'begin';               // 'begin' | 'calibrate' | 'play'
@@ -2144,6 +2932,7 @@ const App = (() => {
     Log.log('note', { id: entry.id, x: Math.round(entry.x), y: Math.round(entry.y), rx: entry.rx, ry: entry.ry,
       finger: entry.finger, dist: Math.round(entry.dist), confidence: +entry.confidence.toFixed(2), half: entry.half,
       swara: entry.label, octave: entry.octave, gesture: entry.gesture || 'tap' });
+    Learn.played(entry.pitchSemi, entry.id);
   }
 
   /**
@@ -2206,6 +2995,7 @@ const App = (() => {
       lastText = `thumb jaru -> ${e.label} (${e.finger}, ${e.half})`;
       Log.log('jaru', { id: e.id, finger: e.finger, swara: e.label, octave: e.octave, half: e.half, gesture: 'thumb-jaru',
         x: Math.round(e.x), y: Math.round(e.y), dist: Math.round(e.dist), confidence: +e.confidence.toFixed(2) });
+      Learn.played(e.pitchSemi, e.id);
     }
     for (let i = 0; i < points.length; i++) {
       const r = res.results[i], p = points[i];
@@ -2244,6 +3034,7 @@ const App = (() => {
         UI.ripple(e.x, e.y, e.label);
         lastText = `${e.finger} -> ${e.label} (${e.gesture}, ${e.half})`;
         Log.log('octave', { id: e.id, finger: e.finger, swara: e.label, octave: e.octave, half: e.half, gesture: e.gesture });
+        Learn.played(e.pitchSemi, e.id, true);
       } else {
         clearTimeout(e.timer);
         if (sound(e)) afterSound(e, null);
@@ -2274,6 +3065,7 @@ const App = (() => {
         Log.log('jaru', { id: e.id, finger: e.finger, swara: e.label, octave: e.octave, half: e.half, gesture,
           steps: ev.steps, stepMs: isFinite(ev.stepMs) ? Math.round(ev.stepMs) : null, glideMs: art.mode === 'glide' ? Math.round(art.glideMs) : null,
           x: Math.round(p.x), y: Math.round(p.y) });
+        Learn.played(e.pitchSemi, e.id);
       }
     } else if (ev.type === 'bend') {
       if (e.voiceKey) AudioEngine.setBend(e.voiceKey, ev.semitones);
@@ -2457,6 +3249,7 @@ const App = (() => {
       UI.ripple(entry.x, entry.y, '⌒' + entry.label);
       lastText = `thumb jaru -> ${entry.label} (${finger}, ${half})`;
       Log.log('jaru', { id: entry.id, finger, swara: entry.label, octave: entry.octave, half, gesture: 'thumb-jaru' });
+      Learn.played(entry.pitchSemi, entry.id);
     } else if (sound(entry)) afterSound(entry, ev.timeStamp);
     if (prevHalf && prevHalf !== half) Feedback.halfChanged(half);
   }
@@ -2469,6 +3262,20 @@ const App = (() => {
       sound(e);
       setTimeout(() => AudioEngine.noteOff('scale'), 300);
     }, i * 320));
+  }
+
+  // Learn a song: Listen / hint notes (timers are fine here: this is playback, not the touch path).
+  let learnOff = 0;
+  function playNote(semi, ms) {
+    AudioEngine.ensureRunning();
+    AudioEngine.noteOn('learn', baseMidi + semi, 0.8);
+    clearTimeout(learnOff);
+    learnOff = setTimeout(() => AudioEngine.noteOff('learn'), ms);
+  }
+  function setRaga(key) {
+    CONFIG.music.raga = key;
+    UI.syncMenu();
+    applySetting('music.raga');
   }
 
   // ---- settings ---------------------------------------------------------------
@@ -2561,6 +3368,7 @@ const App = (() => {
     Log.init();
     AudioEngine.init();
     UI.init(App);
+    Learn.init(App);
     Surface.init();
     Guide.start();
     if (Feedback.isApp) {   // running inside the iPhone app: audio ignores the silent switch, and it is already full screen
@@ -2597,7 +3405,7 @@ const App = (() => {
 
   function state() { return { phase, model, shapes, held, unknown: unknownCount, last: lastText, thumbDown: thumbDown(), calibStage: Calib.stage }; }
 
-  return { boot, applySetting, recalibrate, fullscreen, exportLog, clearData, playArohanam, state };
+  return { boot, applySetting, recalibrate, fullscreen, exportLog, clearData, playArohanam, state, playNote, setRaga, saveSettings };
 })();
 
 App.boot();

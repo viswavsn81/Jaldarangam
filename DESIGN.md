@@ -31,10 +31,14 @@ hand never searches the layout.
    - **Water surface** and **breathing guide**.
    - **Animated opening guide**.
    - **Thumb jaru off by default** (4-finger calibration).
+9. v0.4:
+   - **Learn a song**: lessons with finger directions. Two songs are built in, and you can
+     paste notation for more.
+   - **Breathing guide** made clearly visible (warm amber light, rim, words).
 
 ## Code structure
-`index.html` holds every section in order: CONFIG → MUSIC → INFERENCE → GESTURES → AUDIO →
-FEEDBACK → LOGGING → INPUT → UI → APP. The pure sections (music, inference, gestures) are
+`index.html` holds every section in order: CONFIG → MUSIC → SONGS → INFERENCE → GESTURES → AUDIO →
+FEEDBACK → LOGGING → INPUT → UI → APP. The pure sections (music, songs, inference, gestures) are
 fenced by `/*@module name*/ … /*@end name*/`. `tests/load-module.mjs` extracts them and
 evaluates them in Node, so the app stays one file with no build step and the logic is still
 unit-tested. To split into a repo later, each fenced block becomes an ES module as is.
@@ -435,8 +439,12 @@ gamakaProfile: {
   leaves a wake. Drops happen after the note is triggered, so they add no latency.
 - **Cost:** runs only while waves have energy or the breathing guide is on. Each frame is
   ~25k cells of arithmetic.
-- **Breathing:** a radial light under the water. Size 0.28→0.70 and brightness follow
-  0.5 − 0.5·cos(2π·phase). The phase advances at the chosen breaths/min (default 6, a common
+- **Breathing:** a radial light under the water.
+  - Colour: warm amber, up to about +120 red. The v0.3 teal (+26/+52/+62) was too dim to see
+    on a phone.
+  - It has a brighter rim, so its edge reads even at the small end.
+  - Size 0.20→0.75 and brightness follow 0.5 − 0.5·cos(2π·phase).
+  - "breathe in" / "breathe out" is drawn in the middle (optional). The phase advances at the chosen breaths/min (default 6, a common
   slow-breathing rate), so changing speed never jumps.
 - **Calm-study note:** the breathing guide is optional and off by default. Whether a visual
   pacer changes the calming effect of playing is itself a study variable; log
@@ -456,3 +464,49 @@ The numbered steps sit beside it, and the layout is sized for iPhone landscape (
 - The model gets no thumb zone, so a finger near where the thumb was can never be silenced.
 - Saved settings older than version 3 drop their stored thumb setting so the new default
   applies.
+
+## v0.4: Learn a song
+
+### Notation (`Songs`, pure, tested in `tests/songs.test.mjs`)
+- **Tokens:**
+  - `S R G M P D N`: one count each; lower case: a quick note (half a count).
+  - `,` or a free-standing `-`: hold one count; `;`: hold two.
+  - `|` `||`: bars. A hyphen joined to a swara (`S-`) is a slur mark and is ignored.
+  - Octaves: `S'` / `Ṡ` upper, `.D` / `Ḍ` lower (combining dots are read after NFD).
+- **Sahitya:** the line under a swara line, one syllable (or `-`) per swara token. It is used
+  only if the counts match, so a stray word can never shift the syllables.
+- **Pasted pages:**
+  - A line is notation only if every token is notation (a word, `R2` or `ARO:` rules it
+    out).
+  - Wrapped lines are joined until a bar ends them.
+  - Headings (Pallavi, Anupallavi, Charanam, Muktayi…, Chitta…, `(1)`) start sections.
+  - Everything else is skipped (meanings, comments). The raga is guessed from "Ragam: …".
+- **Octaves of unmarked notation:**
+  - Most web notation has no octave marks (they are lost when a Word page becomes text).
+  - `inferOctaves` picks the smoothest melody over the whole song (Viterbi), measured in raga
+    steps, with 0.25 per note against leaving the middle octave.
+  - It is limited to lower Pa…upper Pa.
+  - Raga steps matter: Sa→lower Da is one step in Mohanam, Sa→Da is four. So "S R S D" ends
+    on lower Da, and "D P G R S" stays in the middle.
+  - Solving the whole song lets a run that dips below Sa come back, rather than drifting
+    down note by note.
+  - The built-in Ninnukori was read this way, then written out with explicit marks.
+- **Fingering:**
+  - Each letter has its own finger slot: S R G M bottom, P D N top, index → little. Upper Sa
+    is the top little finger.
+  - Any other octave is that finger with a flick (±1).
+  - In ragas that omit a swara (Mohanam's Ma, Ni), the song never asks for that finger.
+
+### Lesson (`Learn`)
+- Every way a note sounds reports the pitch: tap, key, slide note, slide jaru, thumb jaru and
+  octave flick. The lesson advances when the pitch matches the next note (pitch class, or
+  exact with *Octave must match*).
+- **Flick replacement:** an octave flick replaces the note it shifts. When that note has
+  already counted, the flick is not checked again, so a flick never skips a note.
+- **Listen:** plays the line on its own voice at `learn.tempo` counts per minute, dropping a
+  ripple on each note's finger zone. Timers are fine here: this is playback, not the touch
+  path.
+- **Storage:**
+  - User songs are kept in `localStorage['jdg.songs.v1']`, on the device only.
+  - *Edit a copy* writes a song back to text with explicit octave marks. `lineText` →
+    `parseText` → `compile` round-trips exactly (tested).
