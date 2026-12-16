@@ -61,9 +61,9 @@ between the halves are safe. A faint gliding cue tells you the half changed.
    fretboard. Slide jaru ticks at every raga swara; pitch bend ticks at every semitone.
    - **Android:** vibration.
    - **iPhone:** the system haptic, only if iOS allows it for web pages (see limitations).
-     Press **gear → Test vibration** to find out.
-   - **iPhone, iPad and computer:** a soft click sound, on by default because they have no
-     web vibration. You can turn either on or off on any device.
+     Press **gear → Feedback → Test vibration** to find out.
+   - **Click sound** (optional, off by default): an audible tick at each fret, for devices
+     with no vibration (iPad). Gear → Feedback → *Virtual frets: click sound*.
 7. **Pitch bend** (optional, off by default). Hold a finger, then slowly slide it up or down
    to bend the note by up to 2 semitones.
 

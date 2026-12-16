@@ -225,8 +225,9 @@ by finger, so re-striking a finger replaces only that finger's note.
       - v0.2 keeps the switch rendered (a `display:none` control may not buzz) and adds
         **Test vibration**, which fires inside a real tap. If that buzzes but slides don't,
         activation is the cause; if neither does, the iOS version doesn't support it.
-    - Soft click tone (2.4 kHz; 1.5 kHz on markers): on by default wherever there is no
-      Vibration API (iPhone, iPad, desktop).
+    - Optional click tone (2.4 kHz; 1.5 kHz on markers), `fretClickSound`, **off by
+      default**. It was on by default on Apple devices in v0.2; the player found the clicks
+      distracting between notes. The setting was renamed so old saved values reset.
 - **Pitch bend** (was "gamakam"; off by default): once the octave window has passed,
   vertical movement of the held finger bends the pitch, ±2 semitones at 28 px/semitone,
   smoothed with a one-euro filter and applied via `playbackRate`. The bend stays where it is
