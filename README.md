@@ -43,8 +43,19 @@ between the halves are safe. A faint gliding cue tells you the half changed.
    - With *Thumb = jaru key* on, the thumb rests too (five touches).
 3. **Play.** Tap with any finger. Mandolin notes ring on after you lift; flute and violin notes
    sound while your finger stays down.
-4. **Octave.** Right after a finger lands, flick it **up** (away from you) for one octave up,
-   or **down** (toward you) for one octave down.
+4. **Octave: the edge strip, for your other thumb.** A strip runs along the left edge of the
+   screen (the right edge if you play with your left hand), marked faintly **↑ 8va** and
+   **↓ 8va**.
+   - Hold your left thumb on its **lower part** → the fingers play the **lower octave**.
+   - Hold it on its **upper part** → the **upper octave**.
+   - Lift it → the middle octave again. Slide the thumb across the middle line to switch.
+   - You feel a firm tick as the thumb lands on a part. The part held glows faintly.
+   - The octave applies to notes that start while the thumb is down, slides included. A note
+     already ringing keeps its octave.
+   - Fingers never need to flick up or down, so they don't stray into the other half by
+     accident. The strip keeps clear of where your hand rests.
+   - Flicking a finger up/down (the earlier way) is still in *Settings → Octave*: *Flick a
+     finger up / down*, or *Both*.
 5. **Sliding a finger: jaru and fast phrases.** A sliding finger plays **every raga swara it
    passes**, over both halves. Think of the two halves as two rows of keys: bottom Sa Ri Ga
    Ma, top Pa Da Ni Sa'.
@@ -66,9 +77,10 @@ between the halves are safe. A faint gliding cue tells you the half changed.
    - **Touch and keep sliding = a phrase:** each swara is plucked. The rule: a swara reached
      within 0.4 s of the previous note is part of a run (plucked); after a longer hold, it's
      a jaru (glide). Settings can make it always pluck or always glide.
-   - **Octave flick or climb?** A quick short flick toward the other half that stops (or
-     lifts) is still an octave flick. Keep going past about halfway to the other half and
-     it's a climb.
+   - **Octave flick or climb?** (Only with *Octave → Flick* or *Both*.) A quick short flick
+     toward the other half that stops (or lifts) is an octave flick. Keep going past about
+     halfway to the other half and it's a climb. With the strip (default), a move toward the
+     other half is always a climb.
    - *Settings → A slide plays → Fixed steps sideways* brings back the v0.5 slide: sideways
      only, a fixed distance per swara from where the finger landed.
    - On the flute, slides are always smooth (legato), with shorter glides when fast.
@@ -111,17 +123,18 @@ Gear → **Learn a song** → pick a song → **Start lesson**.
 - The song's swaras run along the top, with the sahitya under them. The current note glows
   gold, and the swaras you have played turn green.
 - Under them, the next note and how to play it, for example **Ga · bottom · ring finger**,
-  or **Ri (upper) · bottom · middle finger · ↑ flick up**. Its finger's place on the glass
-  glows. A dashed ring shows the note after it.
+  or **Ri (upper) · bottom · middle finger · ↑ left thumb high**. Its finger's place on the
+  glass glows, and so does the strip part to hold (it says *held* once your thumb is there).
+  A dashed ring shows the note after it.
 - The lesson moves on when you play that swara, by tap, slide or jaru. A wrong note flashes
   the ring orange and the lesson waits.
-- Buttons on the left: ✕ end, ◀ ▶ previous / next line, ♪ listen to the line (it ripples the
+- Buttons on the edge away from the octave strip (the right, for a right hand): ✕ end, ◀ ▶ previous / next line, ♪ listen to the line (it ripples the
   water where each finger goes), ? play the next note.
 - Fingers: bottom half Sa Ri Ga Ma, top half Pa Da Ni Sa', index → little. Upper Sa is the
-  top little finger. Other upper notes are the same finger flicked up; lower notes (such as
-  lower Da) are flicked down.
+  top little finger. Other upper notes are the same finger with the thumb on the strip's upper
+  part; lower notes (such as lower Da) with the thumb on its lower part.
 - Settings: *Octave must match* (off: a note in the wrong octave still counts, so the
-  flicks can come later), *Listen speed* (counts per minute).
+  octaves can come later), *Listen speed* (counts per minute).
 - Songs included (public-domain compositions; notation sources in
   [docs/SONGS.md](docs/SONGS.md)):
   - **Sri Gananatha (Lambodara)**: Malahari geetham, Purandara Dasa.
@@ -145,8 +158,9 @@ Gear → **Learn a song** → pick a song → **Start lesson**.
     sideways (v0.5).
   - Sliding a finger: run = each note, hold then slide = jaru (default) / always pluck /
     always glide; slide distance per swara (fixed steps only).
-  - Octave flick mode: *Play, then shift* sounds at once and re-tunes on a flick. *Wait for
-    flick* waits up to 250 ms for the gesture.
+  - *Octave*: other thumb on the edge strip (default), flick a finger up / down, or both.
+  - Octave flick mode (flicks only): *Play, then shift* sounds at once and re-tunes on a
+    flick. *Wait for flick* waits up to 250 ms for the gesture.
   - Pitch bend, hand, and Mohanam gaps (the Ma/Ni fingers play the next swara, or stay
     silent).
 - **Feedback:** vibration on each note (Android), virtual frets (vibration / click sound), half-change cue, unrecognised-touch tick, cue volume.

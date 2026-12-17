@@ -48,6 +48,10 @@ hand never searches the layout.
    - **iPhone app:** the first swipe up from the bottom edge should now go to the instrument,
      not the app switcher (native change; to verify on the phone). Held notes are released
      when the app is paused.
+12. v0.7:
+   - **Octave strip:** the other thumb holds the left edge (lower part = lower octave, upper
+     part = upper octave) instead of flicking a finger, which made fingers stray across the
+     middle line. Flicks are still a setting.
 
 ## Code structure
 `index.html` holds every section in order: CONFIG → MUSIC → SONGS → INFERENCE → GESTURES → AUDIO →
@@ -189,7 +193,29 @@ by finger, so re-striking a finger replaces only that finger's note.
 | `oneEuro` | minCutoff 1.5, beta 0.02 | Bend smoothing |
 
 ## Gestures
-- **Octave swipe:** a vertical move of ≥ 25 px within 250 ms of touch-down (and mostly
+- **Octave strip (v0.7, default, `octaveInput: 'strip'`):** octaves come from the other
+  hand's thumb, not from flicking a finger. Flicking toward the other half made fingers
+  stray across the middle line and trigger wrong notes.
+  - `Gestures.octaveStrip` places a band on the edge away from the playing hand (left for a
+    right hand): 12% of the width, 44–110 px, shrunk to stay 0.7 × finger spacing clear of
+    the nearest zone. It is split at the middle line: upper part = +1, lower part = −1
+    (`octaveAt`).
+  - Strip touches are taken out before finger classification, so they never become fingers,
+    unknown touches or drift. The octave is the most recently pressed part still held,
+    clamped to `music.octaves`. A thumb sliding across the middle line switches.
+  - A finger takes the strip's octave when it lands (`entry.octBase`). It is used by taps,
+    both slide kinds and, with *Both*, as the base a flick adds to. Ringing notes are not
+    re-tuned.
+  - Flicks are off (`octaveFlick: false`), so nothing waits for one: notes sound at once
+    even in *wait-for-gesture* mode, and a move toward the other half is a climb from the
+    first step.
+  - Feedback: a firm haptic tick (the marker-fret tick) when the thumb lands on a part, a
+    faint edge line, ↑/↓ 8va labels, and a soft glow on the part held.
+  - The lesson says "left thumb high/low" (`Songs.octaveWords`) and lights the strip part
+    to hold.
+  - The gear and the lesson buttons move to the opposite edge (`body.strip-left` /
+    `strip-right`) so they never cover the strip.
+- **Octave swipe** (`octaveInput: 'flick'` or `'both'`): a vertical move of ≥ 25 px within 250 ms of touch-down (and mostly
   vertical). Up (away from the player) = one octave up; down = one octave down.
   - `immediate-then-shift` (default): plays at once. On a swipe, the note crossfades
     (30 ms) to the new octave, **entering the new note at the same point of its decay**, so

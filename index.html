@@ -145,6 +145,10 @@ body.dim #gear { opacity: 0.15; font-size: 15px; }
 #lessonCtl { position: fixed; z-index: 11; left: max(6px, env(safe-area-inset-left)); top: max(6px, env(safe-area-inset-top)); display: flex; flex-direction: column; gap: 6px; }
 #lessonCtl button { width: 40px; height: 40px; border-radius: 50%; border: 1px solid #34332f; background: rgba(22,22,26,0.85); color: #d8d2c4; font-size: 15px; padding: 0; touch-action: manipulation; }
 #lessonCtl #lsListen, #lessonCtl #lsHint { color: #ffd98a; }
+/* The octave strip is on one edge (left for a right hand): the gear and the lesson buttons go to the other edge. */
+body.strip-left #lessonCtl { left: auto; right: max(6px, env(safe-area-inset-right)); top: calc(max(8px, env(safe-area-inset-top)) + 46px); }
+body.strip-right #gear { right: auto; left: max(10px, env(safe-area-inset-left)); }
+body.strip-right #lessonCtl { top: calc(max(8px, env(safe-area-inset-top)) + 46px); }
 #songEditor { z-index: 25; justify-content: flex-start; padding: max(10px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 10px max(16px, env(safe-area-inset-left));
   overflow-y: auto; touch-action: auto; -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
 #songEditor .ed { width: 100%; max-width: 900px; text-align: left; }
@@ -347,7 +351,9 @@ const CONFIG = {
     snapShiftPenalty: 0.02,     // prefer smaller snaps when the fit is ambiguous
   },
   gestures: {
-    octaveMode: 'immediate-then-shift', // | 'wait-for-gesture'
+    octaveInput: 'strip',       // 'strip': hold the edge strip with the other thumb (low half = lower octave,
+                                //   high half = upper octave); 'flick': flick a finger up/down; 'both'
+    octaveMode: 'immediate-then-shift', // | 'wait-for-gesture' (flicks only)
     swipeThresholdPx: 25,
     swipeWindowMs: 250,
     swipeVerticality: 1.2,      // |dy| must be >= this x |dx|
@@ -866,11 +872,20 @@ const Songs = (() => {
     const L = n.quick ? n.letter.toLowerCase() : n.letter;
     return L + (o > 0 ? UP.repeat(o) : o < 0 ? DOWN.repeat(-o) : '');
   }
-  /** "bottom · ring finger · flick up" */
-  function direction(n) {
+  /**
+   * "bottom · ring finger · flick up", or with the octave strip
+   * (strip = 'left' | 'right': which thumb), "bottom · ring finger · left thumb high".
+   */
+  function octaveWords(flick, strip) {
+    if (!flick) return '';
+    if (strip) return `${strip} thumb ${flick > 0 ? 'high' : 'low'}`;
+    return flick > 0 ? 'flick up' : 'flick down';
+  }
+  function direction(n, strip) {
     const f = n.finger;
     if (!f) return '';
-    return `${f.half === 'lower' ? 'bottom' : 'top'} · ${f.finger} finger${f.flick > 0 ? ' · flick up' : f.flick < 0 ? ' · flick down' : ''}`;
+    const o = octaveWords(f.flick, strip);
+    return `${f.half === 'lower' ? 'bottom' : 'top'} · ${f.finger} finger${o ? ' · ' + o : ''}`;
   }
 
   /** Does a played pitch (semitones above middle Sa) match the target note? */
@@ -957,7 +972,7 @@ const Songs = (() => {
     },
   ];
 
-  return { LETTERS, BUILT_IN, noteToken, tokens, isSwaraLine, parseLine, parseText, guessRaga, semiOf, compile, inferOctaves, lineText, fingering, noteName, glyph, direction, matches };
+  return { LETTERS, BUILT_IN, noteToken, tokens, isSwaraLine, parseLine, parseText, guessRaga, semiOf, compile, inferOctaves, lineText, fingering, noteName, glyph, direction, octaveWords, matches };
 })();
 /*@end songs*/
 
@@ -1334,6 +1349,9 @@ const Gestures = (() => {
     cornerReach: 0.25,          // ... if the finger got this near (of a step) to that swara's place first
     dwellMs: 140,               // resting (stopped) this long on a skipped swara makes it sound
     zoneMin: -4, zoneMax: 11,   // slot range of a zone slide (lower Pa .. upper Ga)
+    octaveFlick: true,          // false: vertical flicks don't change octave (the octave strip does)
+    // octave strip (see octaveStrip)
+    stripFrac: 0.12, stripMinPx: 44, stripMaxPx: 110, stripClearFactor: 0.7,
   };
   const withDefaults = o => Object.assign({}, DEFAULTS, o || {});
 
@@ -1400,7 +1418,7 @@ const Gestures = (() => {
     }
 
     if (tr.state === 'window' && dt <= o.swipeWindowMs) {
-      if (tr.jaruSteps === 0 && Math.abs(dy) >= o.swipeThresholdPx && Math.abs(dy) >= o.swipeVerticality * Math.abs(dx)) {
+      if (o.octaveFlick && tr.jaruSteps === 0 && Math.abs(dy) >= o.swipeThresholdPx && Math.abs(dy) >= o.swipeVerticality * Math.abs(dx)) {
         tr.octave = Math.max(o.octaveMin, Math.min(o.octaveMax, Math.sign(dy)));
         tr.state = 'shifted';
         events.push({ type: 'octave', octave: tr.octave });
@@ -1511,7 +1529,7 @@ const Gestures = (() => {
 
     // 1) a quick vertical move right after landing: an octave flick, or (toward
     //    the other half) maybe the start of a climb there. Wait to tell them apart.
-    if (tr.state === 'window' && dt <= o.swipeWindowMs && !tr.sliding
+    if (o.octaveFlick && tr.state === 'window' && dt <= o.swipeWindowMs && !tr.sliding
         && Math.abs(dy) >= o.swipeThresholdPx && Math.abs(dy) >= o.swipeVerticality * Math.abs(dx)) {
       const toward = home ? dy < 0 : dy > 0;
       if (toward && lock == null) { tr.state = 'pending'; tr.pendingDir = Math.sign(dy); }
@@ -1600,7 +1618,37 @@ const Gestures = (() => {
     return { mode, glideMs: isFinite(glideMs) ? glideMs : o.jaruGlideMs };
   }
 
-  return { DEFAULTS, start, update, resolve, lift, rowAt, fieldAt, jaruStepsFor, oneEuroStep, fretsCrossed, slideArticulation };
+  // ---- octave strip -------------------------------------------------------------
+  /**
+   * A band along the screen edge away from the playing hand (the left edge
+   * for a right hand), for the other hand's thumb: held in its lower part =
+   * lower octave, upper part = upper octave, split at the middle line. Octaves
+   * never need a vertical flick, so a finger never strays into the other half
+   * by accident. The band keeps clear of the hand print (stripClearFactor x
+   * finger spacing from the nearest zone), shrinking down to stripMinPx.
+   * geom: both rows of zone centres; screen {w,h}. -> { side, x0, x1, yMid }
+   */
+  function octaveStrip(screen, geom, handedness, opts) {
+    const o = withDefaults(opts);
+    const want = Math.max(o.stripMinPx, Math.min(o.stripMaxPx, o.stripFrac * screen.w));
+    const xs = [...geom.lower, ...geom.upper].map(z => z.x);
+    const row = geom.lower.map(z => z.x);
+    const spacing = (Math.max(...row) - Math.min(...row)) / 3 || 60;
+    const clear = o.stripClearFactor * spacing;
+    if (handedness === 'left') {
+      const w = Math.max(o.stripMinPx, Math.min(want, screen.w - Math.max(...xs) - clear));
+      return { side: 'right', x0: screen.w - w, x1: screen.w, yMid: screen.h / 2 };
+    }
+    const w = Math.max(o.stripMinPx, Math.min(want, Math.min(...xs) - clear));
+    return { side: 'left', x0: 0, x1: w, yMid: screen.h / 2 };
+  }
+  /** +1 (upper octave), -1 (lower octave), or null if p is not on the strip. */
+  function octaveAt(strip, p) {
+    if (!strip || p.x < strip.x0 || p.x > strip.x1) return null;
+    return p.y < strip.yMid ? 1 : -1;
+  }
+
+  return { DEFAULTS, start, update, resolve, lift, rowAt, fieldAt, octaveStrip, octaveAt, jaruStepsFor, oneEuroStep, fretsCrossed, slideArticulation };
 })();
 /*@end gestures*/
 
@@ -2748,10 +2796,14 @@ const Learn = (() => {
     track.style.transform = `translateX(${Math.round(x)}px)`;
 
     const n = f.n, nx = comp.flat[pos + 1];
-    const fl = n.finger.flick > 0 ? '<span class="fl">↑ flick up</span>' : n.finger.flick < 0 ? '<span class="fl">↓ flick down</span>' : '';
+    const ow = Songs.octaveWords(n.finger.flick, stripSide());
+    const fl = ow ? `<span class="fl">${n.finger.flick > 0 ? '↑' : '↓'} ${ow}</span>` : '';
     const then = nx && nx.si === f.si && nx.li === f.li ? `<span class="then">then ${Songs.noteName(nx.n)}</span>` : '';
     $('lessonNext').innerHTML = `<span class="sw">${Songs.noteName(n)}</span>${n.finger.half === 'lower' ? 'bottom' : 'top'} · ${n.finger.finger} finger ${fl}${then}`;
   }
+
+  /** Which thumb holds the octave strip ('left' | 'right'), or null when octaves are flicked. */
+  const stripSide = () => (CONFIG.gestures.octaveInput === 'flick' ? null : CONFIG.layout.handedness === 'left' ? 'right' : 'left');
 
   // ---- listen & hint ---------------------------------------------------------
   function stopListen() {
@@ -2830,7 +2882,15 @@ const Learn = (() => {
     g.fillStyle = 'rgba(255,230,170,0.95)';
     g.font = '600 15px -apple-system, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
     g.fillText(Songs.noteName(n).replace(' (upper)', '').replace(' (lower)', ''), z.x, z.y);
-    if (n.finger.flick) {
+    if (n.finger.flick && st.octStrip) {
+      // the octave strip part to hold: glows until held
+      const S = st.octStrip, up = n.finger.flick > 0, ok = st.octave === Math.sign(n.finger.flick);
+      g.fillStyle = ok ? 'rgba(159,211,255,0.16)' : `rgba(159,211,255,${0.10 + 0.12 * pulse})`;
+      g.fillRect(S.x0, up ? 0 : S.yMid, S.x1 - S.x0, up ? S.yMid : innerHeight - S.yMid);
+      g.fillStyle = 'rgba(190,225,255,0.95)';
+      g.font = '600 13px -apple-system, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText(ok ? 'held' : up ? '↑ hold' : '↓ hold', (S.x0 + S.x1) / 2, up ? S.yMid / 2 : (S.yMid + innerHeight) / 2);
+    } else if (n.finger.flick) {
       const up = n.finger.flick > 0, y0 = z.y + (up ? -1 : 1) * (r + 10), y1 = y0 + (up ? -1 : 1) * (14 + 6 * pulse);
       g.strokeStyle = 'rgba(159,211,255,0.95)'; g.lineWidth = 2.5;
       g.beginPath(); g.moveTo(z.x, y0); g.lineTo(z.x, y1);
@@ -2974,6 +3034,7 @@ const UI = (() => {
     { key: 'gestures.slideNotes', label: 'Sliding a finger', type: 'select', options: () => [['auto', 'Run = each note, hold then slide = jaru'], ['pluck', 'Always pluck each note'], ['glide', 'Always glide (jaru)']] },
     { key: 'gestures.slideMap', label: 'A slide plays', type: 'select', options: () => [['zones', 'The swaras it passes (both halves)'], ['steps', 'Fixed steps sideways']] },
     { key: 'gestures.jaruStepFactor', label: 'Slide distance per swara (fixed steps)', type: 'range', min: 0.25, max: 1, step: 0.05 },
+    { key: 'gestures.octaveInput', label: 'Octave', type: 'select', options: () => [['strip', 'Other thumb on the edge strip'], ['flick', 'Flick a finger up / down'], ['both', 'Both']] },
     { key: 'gestures.octaveMode', label: 'Octave flick', type: 'select', options: () => [['immediate-then-shift', 'Play, then shift'], ['wait-for-gesture', 'Wait for flick']] },
     { key: 'gestures.gamakam', label: 'Pitch bend (slide up/down)', type: 'check' },
     { key: 'layout.handedness', label: 'Hand', type: 'select', options: () => [['right', 'Right hand'], ['left', 'Left hand']] },
@@ -3077,6 +3138,20 @@ const UI = (() => {
   function setCalibHalf(h) { calibHalf = h; }
 
   // ---- drawing --------------------------------------------------------------
+  /** The octave strip: a faint edge line and labels; the part held glows softly. */
+  function drawOctaveStrip(S, octave) {
+    const edge = S.side === 'left' ? S.x1 : S.x0, H = innerHeight, cx = (S.x0 + S.x1) / 2;
+    if (octave) {
+      g.fillStyle = 'rgba(159,211,255,0.10)';
+      g.fillRect(S.x0, octave > 0 ? 0 : S.yMid, S.x1 - S.x0, octave > 0 ? S.yMid : H - S.yMid);
+    }
+    g.strokeStyle = 'rgba(159,211,255,0.16)'; g.lineWidth = 1;
+    g.beginPath(); g.moveTo(edge + 0.5, 10); g.lineTo(edge + 0.5, H - 10); g.stroke();
+    g.font = '12px -apple-system, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillStyle = `rgba(159,211,255,${octave > 0 ? 0.7 : 0.28})`; g.fillText('↑ 8va', cx, S.yMid / 2);
+    g.fillStyle = `rgba(159,211,255,${octave < 0 ? 0.7 : 0.28})`; g.fillText('↓ 8va', cx, (S.yMid + H) / 2);
+  }
+
   function drawZones(model, debug) {
     const raga = CONFIG.music.raga;
     for (const h of Inference.HALVES) {
@@ -3111,6 +3186,10 @@ const UI = (() => {
 
   function frame() {
     requestAnimationFrame(frame);
+    // buttons live on the edge away from the octave strip (classList.toggle is a no-op when unchanged)
+    const side = CONFIG.gestures.octaveInput === 'flick' ? null : CONFIG.layout.handedness === 'left' ? 'right' : 'left';
+    document.body.classList.toggle('strip-left', side === 'left');
+    document.body.classList.toggle('strip-right', side === 'right');
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.clearRect(0, 0, innerWidth, innerHeight);
     const st = app.state();
@@ -3125,6 +3204,7 @@ const UI = (() => {
       g.font = `300 ${Math.round(18 + 8 * lvl)}px -apple-system, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
       g.fillText(ph < 0.5 ? 'breathe in' : 'breathe out', innerWidth / 2, innerHeight / 2);
     }
+    if (st.octStrip && !CONFIG.ui.dim) drawOctaveStrip(st.octStrip, st.octave);
     Learn.draw(g, st);
     if (CONFIG.ui.dim && !CONFIG.ui.debug) { ripples.length = 0; return; }
     const debug = CONFIG.ui.debug;
@@ -3194,7 +3274,7 @@ const UI = (() => {
 const App = (() => {
   const SETTINGS_KEY = 'jdg.settings.v1', SHAPE_KEY = 'jdg.shapes.v2', SEEN_KEY = 'jdg.seen.v1';
   const PERSISTED = ['audio.instrument', 'music.raga', 'music.tonic', 'music.missingSlot', 'audio.masterVolume', 'drone.enabled', 'drone.volume', 'drone.type', 'ui.water', 'ui.breathing', 'ui.breathsPerMin', 'ui.breathWords', 'ui.breathGlow', 'ui.hiRes',
-    'layout.handedness', 'gestures.octaveMode', 'gestures.thumbJaru', 'gestures.jaruGlideMs', 'gestures.slideNotes', 'gestures.jaruStepFactor', 'gestures.slideMap', 'gestures.gamakam',
+    'layout.handedness', 'gestures.octaveInput', 'gestures.octaveMode', 'gestures.thumbJaru', 'gestures.jaruGlideMs', 'gestures.slideNotes', 'gestures.jaruStepFactor', 'gestures.slideMap', 'gestures.gamakam',
     'feedback.haptics', 'feedback.fretHaptic', 'feedback.fretClickSound', 'feedback.halfCue', 'feedback.edgeTick', 'feedback.cueVolume', 'ui.mode', 'ui.showZones', 'ui.dim', 'ui.debug', 'logging.persist',
     'learn.song', 'learn.strictOctave', 'learn.tempo'];
   const isTouchDevice = (navigator.maxTouchPoints || 0) > 0 || 'ontouchstart' in window;
@@ -3224,6 +3304,7 @@ const App = (() => {
     const spacing = model ? model.halves[half || 'lower'].spacing : 70;
     return Object.assign({}, G, {
       octaveMin: Math.min(...oct), octaveMax: Math.max(...oct), handedness: CONFIG.layout.handedness, jaru: true,
+      octaveFlick: G.octaveInput !== 'strip',
       jaruStepPx: Math.max(G.jaruMinStepPx, G.jaruStepFactor * spacing),
     });
   };
@@ -3233,6 +3314,27 @@ const App = (() => {
     if (!model) return null;
     const row = h => Inference.FINGERS.map(f => ({ x: model.halves[h].zones[f].x, y: model.halves[h].zones[f].y }));
     return { lower: row('lower'), upper: row('upper') };
+  }
+  // ---- octave strip: the other thumb holds the edge strip, low part = lower octave, high = upper
+  const octHeld = new Map();          // touch id -> +1 / -1, in the order pressed
+  function octStrip() {
+    if (CONFIG.gestures.octaveInput === 'flick' || phase !== 'play') return null;
+    const g = geomNow();
+    return g ? Gestures.octaveStrip({ w: innerWidth, h: innerHeight }, g, CONFIG.layout.handedness) : null;
+  }
+  /** The octave the strip asks for now: the most recently pressed part still held, else 0. */
+  function octaveNow() {
+    let o = 0;
+    for (const v of octHeld.values()) o = v;
+    const oct = CONFIG.music.octaves;
+    return Math.max(Math.min(...oct), Math.min(Math.max(...oct), o));
+  }
+  function octaveTouch(id, sign, p) {
+    if (octHeld.get(id) === sign) return;
+    octHeld.delete(id); octHeld.set(id, sign);
+    Feedback.fret(true);            // felt, not heard: a firm tick as the thumb lands on a part
+    lastText = `octave strip: ${sign > 0 ? 'upper' : 'lower'} octave`;
+    Log.log('octave-strip', { id, octave: sign, x: Math.round(p.x), y: Math.round(p.y) });
   }
   let dirCache = { raga: null, d: null };
   function dirSlots() {
@@ -3339,9 +3441,18 @@ const App = (() => {
     if (phase === 'begin') return;
     AudioEngine.ensureRunning();
     if (phase === 'calibrate') return Calib.down(points);
+    const strip = octStrip();
+    if (strip) {
+      // touches on the octave strip set the octave and are never fingers
+      const rest = [];
+      for (const p of points) { const sgn = Gestures.octaveAt(strip, p); if (sgn) octaveTouch(p.id, sgn, p); else rest.push(p); }
+      if (!rest.length) return;
+      points = rest;
+    }
     const res = Inference.classify(model, points, [...held.values()], infOpts());
     model = res.model;
-    const immediate = CONFIG.gestures.octaveMode === 'immediate-then-shift';
+    const immediate = CONFIG.gestures.octaveMode === 'immediate-then-shift' || CONFIG.gestures.octaveInput === 'strip';   // nothing to wait for without flicks
+    const octBase = octaveNow();
     const jaruKey = CONFIG.gestures.thumbJaru && thumbDown();
     const sounded = [], glided = [];
     // 1) audio first for every finger in the batch
@@ -3351,7 +3462,7 @@ const App = (() => {
         const fi = Inference.FINGERS.indexOf(r.finger);
         const entry = {
           id: p.id, kind: 'finger', half: r.half, finger: r.finger, slot: CONFIG.layout.halves[r.half][fi],
-          voiceKey: 'f:' + r.finger, tracker: Gestures.start(p), octave: 0, jaruSteps: 0, played: false, bend: 0,
+          voiceKey: 'f:' + r.finger, tracker: Gestures.start(p), octave: octBase, octBase, jaruSteps: 0, played: false, bend: 0,
           dist: r.dist, confidence: r.confidence, x: p.x, y: p.y, rx: p.rx, ry: p.ry, t: p.t,
           geom: geomNow(), startSlot: Music.SLOTS.indexOf(CONFIG.layout.halves[r.half][fi]),
           tLast: p.t, wallLast: performance.now(), nextZoneAt: 0,
@@ -3394,6 +3505,12 @@ const App = (() => {
     if (phase === 'calibrate') return Calib.move(points);
     if (phase !== 'play') return;
     for (const p of points) {
+      if (octHeld.has(p.id)) {
+        // the thumb slid along the strip: past the middle line it switches octave; off the strip it keeps its part
+        const sgn = Gestures.octaveAt(octStrip(), p);
+        if (sgn) octaveTouch(p.id, sgn, p);
+        continue;
+      }
       const e = held.get(p.id);
       if (!e || e.kind !== 'finger') continue;
       const { tracker, events } = Gestures.update(e.tracker, p, entryOpts(e));
@@ -3449,7 +3566,8 @@ const App = (() => {
 
   function handleGesture(e, ev, p) {
     if (ev.type === 'octave') {
-      e.octave = ev.octave;
+      const oct = CONFIG.music.octaves;
+      e.octave = Math.max(Math.min(...oct), Math.min(Math.max(...oct), (e.octBase || 0) + ev.octave));
       e.gesture = ev.octave > 0 ? 'flick-up' : 'flick-down';
       if (e.played) {
         const midi = pitchOf(e);
@@ -3527,7 +3645,7 @@ const App = (() => {
       clearEntryTimers(e);
       if (e.voiceKey) AudioEngine.noteOff(e.voiceKey);
     }
-    held.clear();
+    held.clear(); octHeld.clear();
     spaceThumb = false;
   }
 
@@ -3536,6 +3654,7 @@ const App = (() => {
   function onUp(points) {
     if (phase === 'calibrate') return Calib.up(points);
     for (const p of points) {
+      if (octHeld.delete(p.id)) continue;
       const e = held.get(p.id);
       held.delete(p.id);
       if (!e) continue;
@@ -3868,7 +3987,7 @@ const App = (() => {
     window.addEventListener('resize', () => { if (Math.abs(innerWidth - lastW) > 40) { lastW = innerWidth; rebuildModel(); } });
   }
 
-  function state() { return { phase, model, shapes, held, unknown: unknownCount, last: lastText, thumbDown: thumbDown(), calibStage: Calib.stage }; }
+  function state() { return { phase, model, shapes, held, unknown: unknownCount, last: lastText, thumbDown: thumbDown(), calibStage: Calib.stage, octStrip: octStrip(), octave: octaveNow() }; }
 
   return { boot, applySetting, recalibrate, fullscreen, exportLog, clearData, playArohanam, state, playNote, setRaga, saveSettings };
 })();
