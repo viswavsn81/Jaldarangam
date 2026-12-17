@@ -46,12 +46,19 @@ between the halves are safe. A faint gliding cue tells you the half changed.
 4. **Octave: the edge strip, for your other thumb.** A strip runs along the left edge of the
    screen (the right edge if you play with your left hand), marked faintly **↑ 8va** and
    **↓ 8va**.
-   - Hold your left thumb on its **lower part** → the fingers play the **lower octave**.
-   - Hold it on its **upper part** → the **upper octave**.
+   - Hold your left thumb on its **lower part** → the **top half drops an octave**: Pa. Da.
+     Ni. Sa. The bottom half stays Sa Ri Ga Ma. So S N. D. P. is bottom Sa, then top Ni Da
+     Pa, and N. S R G needs no lift.
+   - Hold it on its **upper part** → the **bottom half rises an octave**: Sa' Ri' Ga' Ma'.
+     The top half stays Pa Da Ni Sa', so top Sa' is never pushed up to the Sa above it, and
+     Sa' R' G' M' or N Sa' R' needs no lift.
+   - Sa always joins the two octaves, so a phrase that crosses Sa doesn't need the thumb
+     to move. (Lower Ri Ga Ma and upper Pa Da Ni can only be reached by sliding.)
    - Lift it → the middle octave again. Slide the thumb across the middle line to switch.
    - You feel a firm tick as the thumb lands on a part. The part held glows faintly.
-   - The octave applies to notes that start while the thumb is down, slides included. A note
-     already ringing keeps its octave.
+   - The octave applies to notes that start while the thumb is down. A slide keeps the
+     octave of the note it began on (top Ni with the thumb low, slid along the top: N. D.
+     P.). A note already ringing keeps its octave.
    - Fingers never need to flick up or down, so they don't stray into the other half by
      accident. The strip keeps clear of where your hand rests.
    - Flicking a finger up/down (the earlier way) is still in *Settings → Octave*: *Flick a
@@ -73,6 +80,12 @@ between the halves are safe. A faint gliding cue tells you the half changed.
      P (no Ga on the way up), Pa down to Sa plays P M G R S. Swaras the raga leaves out
      (Mohanam's Ma, Ni) never sound. To play a swara the raga skips that way, turn back on
      it, or rest there for a moment.
+   - **Where a slide comes to rest is a new note.** On the violin, P M G R as one slide is
+     one bow for Pa, Ma and Ga gliding on, then a **new bow** on Ri once your finger stops
+     there (still for about 0.07 s). On the flute it's a new breath. A quick turn (P D P)
+     doesn't count as stopping, and lifting while still moving doesn't either. *Settings →
+     Where a slide comes to rest*: new bow/breath on violin and flute (default), a new note
+     on every instrument (mandolin too), or keep gliding.
    - **Hold, then slide = jaru:** hold Ri, then slide right → it glides into Ga.
    - **Touch and keep sliding = a phrase:** each swara is plucked. The rule: a swara reached
      within 0.4 s of the previous note is part of a run (plucked); after a longer hold, it's
@@ -159,6 +172,8 @@ Gear → **Learn a song** → pick a song → **Start lesson**.
   - Sliding a finger: run = each note, hold then slide = jaru (default) / always pluck /
     always glide; slide distance per swara (fixed steps only).
   - *Octave*: other thumb on the edge strip (default), flick a finger up / down, or both.
+  - *Where a slide comes to rest*: a new bow / breath on violin and flute (default), a new
+    note on every instrument, or keep gliding.
   - Octave flick mode (flicks only): *Play, then shift* sounds at once and re-tunes on a
     flick. *Wait for flick* waits up to 250 ms for the gesture.
   - Pitch bend, hand, and Mohanam gaps (the Ma/Ni fingers play the next swara, or stay
@@ -219,7 +234,8 @@ node --test tests/*.test.mjs
 These cover two-step calibration (left/right hands, thumb by size and by position, 4-finger
 mode, wrong half and other failures), classification in both halves, drift adaptation over
 50 taps, simultaneous-touch conflicts, rejection, half switching, octave flicks, jaru slide
-steps and hysteresis, pitch bend, and the raga stepping used by jaru. The logic lives inside
+steps and hysteresis, zone slides, slide landings, the octave strip and lesson fingering, pitch
+bend, and the raga stepping used by jaru. The logic lives inside
 `index.html` between `/*@module …*/` markers, and the tests pull it out.
 
 ### Samples

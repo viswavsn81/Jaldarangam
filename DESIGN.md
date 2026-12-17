@@ -52,6 +52,13 @@ hand never searches the layout.
    - **Octave strip:** the other thumb holds the left edge (lower part = lower octave, upper
      part = upper octave) instead of flicking a finger, which made fingers stray across the
      middle line. Flicks are still a setting.
+13. v0.8:
+   - **The strip moves only the half away from Sa:** lower part held, the top half drops
+     (P. D. N. S) and the bottom stays S R G M; upper part held, the bottom half rises
+     (S' R' G' M') and the top stays P D N S'. So S N. D. P. starts on middle Sa, and S'
+     never becomes the Sa above it.
+   - **Slide landings:** where a slide comes to rest is a new note (a new bow on the
+     violin): P M G R = Pa bowed, Ma Ga glided, Ri bowed again.
 
 ## Code structure
 `index.html` holds every section in order: CONFIG → MUSIC → SONGS → INFERENCE → GESTURES → AUDIO →
@@ -203,9 +210,19 @@ by finger, so re-striking a finger replaces only that finger's note.
   - Strip touches are taken out before finger classification, so they never become fingers,
     unknown touches or drift. The octave is the most recently pressed part still held,
     clamped to `music.octaves`. A thumb sliding across the middle line switches.
-  - A finger takes the strip's octave when it lands (`entry.octBase`). It is used by taps,
-    both slide kinds and, with *Both*, as the base a flick adds to. Ringing notes are not
-    re-tuned.
+  - **Which half moves (v0.8, `Gestures.stripOctave(half, sign)`):** only the half away
+    from Sa. Lower part held: top half −1 (P. D. N. S), bottom half 0 (S R G M). Upper part
+    held: bottom half +1 (S' R' G' M'), top half 0 (P D N S'). The held octave meets the
+    middle one at Sa, so phrases that cross Sa (S N. D. P., N. S R G, S' R' G', N S' R') need
+    no thumb change. The v0.7 rule shifted every finger, which made bottom Sa the lower Sa
+    and top Sa' the Sa above it. Lower R G M and upper P D N are reachable only by sliding.
+  - A finger takes its octave when it lands (`entry.octBase`). It is used by taps, both
+    slide kinds and, with *Both*, as the base a flick adds to. A zone slide keeps that
+    octave for its whole walk, so it stays melodic (lower Ni slid down the top row plays
+    N. D. P., and on down into M. G.). Ringing notes are not re-tuned.
+  - Lessons with the strip use `Songs.fingering(letter, octave, true)` (via `fingerFor`):
+    which half and finger, and which part to hold. Every note of the built-in songs can be
+    tapped this way (tested).
   - Flicks are off (`octaveFlick: false`), so nothing waits for one: notes sound at once
     even in *wait-for-gesture* mode, and a move toward the other half is a climb from the
     first step.
@@ -263,6 +280,22 @@ by finger, so re-striking a finger replaces only that finger's note.
   - With pitch bend on, vertical moves bend; climbing to the other half is off.
   - Run or jaru, frets, logging and the lesson work as for the fixed-step slide below.
     Steps are logged with their slot and why they sounded (pass / corner / dwell).
+- **Slide landing (v0.8):** where a slide comes to rest is its own note.
+  - The tracker keeps `anc`, where and when the finger last moved more than `landRadiusPx`
+    (8 px), and `landAt`, when the latest slide note began. When the finger has stayed
+    within the radius for `landMs` (70 ms) since both, it emits `{type: 'land'}` once.
+    `Gestures.update` checks this on each move; with no move events (a resting finger),
+    `Gestures.resolve` does, from an App timer re-armed on each move.
+  - A quick turn (P D P) rests for less than 70 ms, so it isn't a landing. Lifting while
+    still moving isn't either. A skipped swara that sounds by resting there (`dwell`) is
+    itself the landing (`land: true` on the zone event), so it is not sounded twice.
+  - App (`landNote`): if the current note was glided into (`entry.glided`), it starts afresh
+    with `noteOn` (velocity `landVelocity` 0.9), crossfading from the glided voice: a new
+    bow on the violin, a new breath on the flute. Queued after any fill notes still due.
+  - `CONFIG.gestures.landNote`: `'sustained'` (violin, flute; default), `'all'` (mandolin
+    too: a plucked jaru then re-plucks where it stops), `'off'`.
+  - Tested in a browser simulation at 50 ms per move event, which is slower than a real
+    touch screen, with no landing mid-slide.
 - **Fixed-step slide (v0.2–0.5, `slideMap: 'steps'`):** while a finger is held, horizontal
   movement (|dx| ≥ |dy| to start) moves its note to a neighbouring **raga swara**. Once a slide has begun it
   follows only the sideways position, so a fast run that wanders up or down keeps going.

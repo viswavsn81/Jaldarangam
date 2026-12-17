@@ -231,8 +231,10 @@ body.strip-right #lessonCtl { top: calc(max(8px, env(safe-area-inset-top)) + 46p
   <div><button id="btnClose">Close</button></div>
   <p class="note">iPhone / iPad: the ring/silent switch can mute web audio. Vibration isn't
     available in Safari. For full screen, use Share &rarr; Add to Home Screen.</p>
-  <p class="note">Bottom half: Sa Ri Ga Ma. Top half: Pa Da Ni Sa'. Flick a finger up/down = octave.
-    Slide a held finger right/left = jaru up/down one swara. Thumb down + press a finger = jaru
+  <p class="note">Bottom half: Sa Ri Ga Ma. Top half: Pa Da Ni Sa'. Octave: hold the edge strip with the
+    other thumb. Its low part drops the top half (Pa. Da. Ni. Sa), its high part lifts the bottom half
+    (Sa' Ri' Ga' Ma'), so Sa always joins the two octaves. Slide a finger over the swaras for a phrase:
+    the swaras passed glide, and where the finger comes to rest is a new note (a new bow on the violin). Thumb down + press a finger = jaru
     from the ringing note (if "Thumb = jaru key" is on).</p>
   <p class="note">Desktop: click = touch. A S D F = bottom half, J K L ; = top half.
     Shift = octave up, Ctrl = octave down, hold Space = thumb (jaru key).</p>
@@ -256,7 +258,7 @@ body.strip-right #lessonCtl { top: calc(max(8px, env(safe-area-inset-top)) + 46p
         <li>Use <b>all four fingers</b>: index, middle, ring and little. Each finger is a swara, wherever it lands.</li>
         <li>Bottom half: <b>Sa Ri Ga Ma</b>. Top half: <b>Pa Da Ni Sa'</b>.</li>
         <li>First time: rest your four fingers on each half and <b>hold still</b> for a second, so it learns your hand.</li>
-        <li>Tap to play. Flick up or down for the octave. Slide sideways for jaru and fast phrases.</li>
+        <li>Tap to play. For the octave, hold the edge strip with your other thumb. Slide a finger over the swaras for phrases.</li>
       </ol>
       <div class="tap">Tap anywhere to begin</div>
       <p id="silentNote">No sound? Flip the ring/silent switch to ring.</p>
@@ -375,6 +377,11 @@ const CONFIG = {
     runGapMs: 400,              // a slide step within this long of the previous note is part of a run
     minGlideMs: 25,             // fastest glide between two swaras
     slidePluckVelocity: 0.75,   // re-plucks in a run are a little softer than a tap
+    landNote: 'sustained',      // a slide that comes to rest on a swara starts it afresh (new bow / breath):
+                                //   'sustained' (violin, flute) | 'all' (mandolin too) | 'off' (keep gliding)
+    landVelocity: 0.9,
+    landMs: 70,                 // resting this long (within landRadiusPx) after a slide note = landed there
+    landRadiusPx: 8,
     // Pitch bend: slow vertical slide of a held finger (off by default)
     gamakam: false,
     gamakamRange: 2,            // semitones
@@ -852,10 +859,22 @@ const Songs = (() => {
    * Which finger plays a swara: bottom half Sa Ri Ga Ma, top half Pa Da Ni Sa',
    * index -> little. Upper Sa is the top little finger; other octaves are a
    * flick (up = higher, down = lower).
+   * strip: octaves come from the octave strip, which moves only the half away
+   * from Sa (lower part: the top half drops, Pa. Da. Ni.; upper part: the
+   * bottom half rises, Sa' Ri' Ga' Ma'). flick then says which part to hold.
+   * Lower Ri Ga Ma and upper Pa Da Ni can't be tapped then (playable false:
+   * a slide reaches them, or the middle-octave note counts).
    * -> { half, finger, flick, playable }
    */
   const FINGERS = ['index', 'middle', 'ring', 'little'];
-  function fingering(letter, oct) {
+  function fingering(letter, oct, strip) {
+    if (strip) {
+      if (letter === 'S' && oct === 1) return { half: 'upper', finger: 'little', flick: 0, playable: true };
+      if (letter === 'S' && oct === 0) return { half: 'lower', finger: 'index', flick: 0, playable: true };
+      const i = 'SRGM'.indexOf(letter);
+      if (i >= 0) return { half: 'lower', finger: FINGERS[i], flick: oct > 0 ? 1 : 0, playable: oct === 0 || oct === 1 };
+      return { half: 'upper', finger: FINGERS['PDN'.indexOf(letter)], flick: oct < 0 ? -1 : 0, playable: oct === 0 || oct === -1 };
+    }
     if (letter === 'S' && oct >= 1) return { half: 'upper', finger: 'little', flick: oct - 1, playable: oct - 1 <= 1 };
     const i = 'SRGM'.indexOf(letter);
     if (i >= 0) return { half: 'lower', finger: FINGERS[i], flick: oct, playable: Math.abs(oct) <= 1 };
@@ -881,8 +900,12 @@ const Songs = (() => {
     if (strip) return `${strip} thumb ${flick > 0 ? 'high' : 'low'}`;
     return flick > 0 ? 'flick up' : 'flick down';
   }
+  /** The fingering to show: with the octave strip (strip = which thumb), its own rule. */
+  function fingerFor(n, strip) {
+    return strip && n.letter && n.octave != null ? fingering(n.letter, n.octave, true) : n.finger;
+  }
   function direction(n, strip) {
-    const f = n.finger;
+    const f = fingerFor(n, strip);
     if (!f) return '';
     const o = octaveWords(f.flick, strip);
     return `${f.half === 'lower' ? 'bottom' : 'top'} · ${f.finger} finger${o ? ' · ' + o : ''}`;
@@ -972,7 +995,7 @@ const Songs = (() => {
     },
   ];
 
-  return { LETTERS, BUILT_IN, noteToken, tokens, isSwaraLine, parseLine, parseText, guessRaga, semiOf, compile, inferOctaves, lineText, fingering, noteName, glyph, direction, octaveWords, matches };
+  return { LETTERS, BUILT_IN, noteToken, tokens, isSwaraLine, parseLine, parseText, guessRaga, semiOf, compile, inferOctaves, lineText, fingering, fingerFor, noteName, glyph, direction, octaveWords, matches };
 })();
 /*@end songs*/
 
@@ -1350,6 +1373,8 @@ const Gestures = (() => {
     dwellMs: 140,               // resting (stopped) this long on a skipped swara makes it sound
     zoneMin: -4, zoneMax: 11,   // slot range of a zone slide (lower Pa .. upper Ga)
     octaveFlick: true,          // false: vertical flicks don't change octave (the octave strip does)
+    landMs: 70,                 // a slide that comes to rest this long has landed on its swara (see landCheck)
+    landRadiusPx: 8,            // ... resting = staying within this distance
     // octave strip (see octaveStrip)
     stripFrac: 0.12, stripMinPx: 44, stripMaxPx: 110, stripClearFactor: 0.7,
   };
@@ -1370,7 +1395,23 @@ const Gestures = (() => {
   /** state: 'window' (flick can still happen) -> 'shifted' (flicked, window still open) -> 'held'. */
   function start(p) {
     return { id: p.id, x0: p.x, y0: p.y, t0: p.t, state: 'window', octave: 0, jaruSteps: 0, baseY: null, bend: 0, filter: null,
-             sliding: false, lastStepT: p.t };
+             sliding: false, lastStepT: p.t, anc: { x: p.x, y: p.y, t: p.t }, landAt: null };
+  }
+
+  /**
+   * Landing: a slide that comes to rest on a swara has landed there. The swaras
+   * passed on the way glide (one bow), the one it rests on is its own note (a
+   * new bow). tr.landAt is when the latest slide note began (null: nothing to
+   * land); tr.anc is where and when the finger last moved more than
+   * landRadiusPx. A brief pause at a turn (P D P) is shorter than landMs.
+   */
+  function moveAnchor(tr, p, o) {
+    if (!tr.anc || Math.hypot(p.x - tr.anc.x, p.y - tr.anc.y) > o.landRadiusPx) tr.anc = { x: p.x, y: p.y, t: p.t };
+  }
+  function landCheck(tr, t, o, events) {
+    if (tr.landAt == null || !tr.anc || t - Math.max(tr.anc.t, tr.landAt) < o.landMs) return;
+    tr.landAt = null;
+    events.push({ type: 'land', slot: tr.k != null ? tr.k : null, steps: tr.jaruSteps });
   }
 
   /**
@@ -1393,7 +1434,7 @@ const Gestures = (() => {
 
   /**
    * -> { tracker, events: [{type:'octave', octave} | {type:'jaru', steps, stepMs} |
-   *                        {type:'settle'} | {type:'bend', semitones}] }
+   *                        {type:'settle'} | {type:'bend', semitones} | {type:'land'}] }
    */
   function update(tr, p, opts) {
     const o = withDefaults(opts);
@@ -1401,6 +1442,7 @@ const Gestures = (() => {
     tr = Object.assign({}, tr);
     const dt = p.t - tr.t0;
     const dx = p.x - tr.x0, dy = tr.y0 - p.y; // up = positive
+    moveAnchor(tr, p, o);
     if (o.slideMap === 'zones' && o.geom) return zoneUpdate(tr, p, o, events, dt, dx, dy);
 
     // Jaru slide (any time while held): sideways must dominate to start. Once a
@@ -1412,10 +1454,11 @@ const Gestures = (() => {
       if (s !== tr.jaruSteps) {
         // time since the last note began (touch-down or previous step): short = a run, long = a held note, then a jaru
         const stepMs = p.t - tr.lastStepT;
-        tr.jaruSteps = s; tr.sliding = true; tr.lastStepT = p.t;
+        tr.jaruSteps = s; tr.sliding = true; tr.lastStepT = p.t; tr.landAt = p.t;
         events.push({ type: 'jaru', steps: s, stepMs });
       }
     }
+    landCheck(tr, p.t, o, events);
 
     if (tr.state === 'window' && dt <= o.swipeWindowMs) {
       if (o.octaveFlick && tr.jaruSteps === 0 && Math.abs(dy) >= o.swipeThresholdPx && Math.abs(dy) >= o.swipeVerticality * Math.abs(dx)) {
@@ -1481,8 +1524,10 @@ const Gestures = (() => {
   }
 
   function emitZone(tr, why, t, events) {
-    events.push({ type: 'zone', slot: tr.k, dir: tr.dir || 0, stepMs: t - tr.lastStepT, why });
-    tr.lastStepT = t; tr.sounded = tr.k; tr.skip = null; tr.sliding = true;
+    // resting on a skipped swara makes it sound: that is a landing already
+    const land = why === 'dwell';
+    events.push(Object.assign({ type: 'zone', slot: tr.k, dir: tr.dir || 0, stepMs: t - tr.lastStepT, why }, land ? { land } : {}));
+    tr.lastStepT = t; tr.sounded = tr.k; tr.skip = null; tr.sliding = true; tr.landAt = land ? null : t;
   }
 
   /**
@@ -1556,6 +1601,7 @@ const Gestures = (() => {
         if (reached && (sk.ext - s) * sk.dir >= o.cornerBack) emitZone(tr, 'corner', p.t, events);   // turned back here: it was meant
       }
     }
+    landCheck(tr, p.t, o, events);
     if (tr.state === 'held' && o.gamakam && !tr.sliding) bendStep(tr, p, o, events);
     return { tracker: tr, events };
   }
@@ -1563,7 +1609,8 @@ const Gestures = (() => {
   /**
    * No movement events come while a finger rests, so the app calls this from
    * a timer: a toward-flick that has stopped short of a climb is an octave
-   * flick, and resting on a skipped swara makes it sound. A climb has no time
+   * flick, resting on a skipped swara makes it sound, and a slide that has
+   * come to rest has landed. A climb has no time
    * limit: a slow, steady move up from Sa still walks to Pa.
    * t: on the touch events' clock.
    */
@@ -1573,6 +1620,7 @@ const Gestures = (() => {
     if (tr.state === 'pending' && t - (tr.pt != null ? tr.pt : tr.t0) >= o.stopMs) flick(tr, tr.pendingDir, o, events);
     const still = t - (tr.pt != null ? tr.pt : tr.t0) >= o.stopMs || (tr.speed != null && tr.speed < o.stopSpeed);
     if (tr.skip && tr.skip.k === tr.k && t - tr.skip.t >= o.dwellMs && still) emitZone(tr, 'dwell', t, events);   // resting there, not passing slowly
+    landCheck(tr, t, o, events);
     return { tracker: tr, events };
   }
   /** Finger lifted: a toward-flick still waiting was an octave flick. */
@@ -1642,13 +1690,26 @@ const Gestures = (() => {
     const w = Math.max(o.stripMinPx, Math.min(want, Math.min(...xs) - clear));
     return { side: 'left', x0: 0, x1: w, yMid: screen.h / 2 };
   }
+  /**
+   * The octave a finger lands in while the strip is held (sign: +1 upper part,
+   * -1 lower part, 0 not held). Only the far half from Sa moves, so the held
+   * octave meets the middle one at Sa: lower part held, the top half drops
+   * (Pa. Da. Ni. Sa) and the bottom stays Sa Ri Ga Ma, so S N. D. P. and
+   * N. S R G need no lift; upper part held, the bottom half rises (Sa' Ri' Ga'
+   * Ma') and the top stays Pa Da Ni Sa', so Sa' is never pushed to Sa''.
+   */
+  function stripOctave(half, sign) {
+    if (sign < 0) return half === 'upper' ? -1 : 0;
+    if (sign > 0) return half === 'lower' ? 1 : 0;
+    return 0;
+  }
   /** +1 (upper octave), -1 (lower octave), or null if p is not on the strip. */
   function octaveAt(strip, p) {
     if (!strip || p.x < strip.x0 || p.x > strip.x1) return null;
     return p.y < strip.yMid ? 1 : -1;
   }
 
-  return { DEFAULTS, start, update, resolve, lift, rowAt, fieldAt, octaveStrip, octaveAt, jaruStepsFor, oneEuroStep, fretsCrossed, slideArticulation };
+  return { DEFAULTS, start, update, resolve, lift, rowAt, fieldAt, octaveStrip, octaveAt, stripOctave, jaruStepsFor, oneEuroStep, fretsCrossed, slideArticulation };
 })();
 /*@end gestures*/
 
@@ -2796,14 +2857,15 @@ const Learn = (() => {
     track.style.transform = `translateX(${Math.round(x)}px)`;
 
     const n = f.n, nx = comp.flat[pos + 1];
-    const ow = Songs.octaveWords(n.finger.flick, stripSide());
-    const fl = ow ? `<span class="fl">${n.finger.flick > 0 ? '↑' : '↓'} ${ow}</span>` : '';
+    const F = fing(n), ow = Songs.octaveWords(F.flick, stripSide());
+    const fl = ow ? `<span class="fl">${F.flick > 0 ? '↑' : '↓'} ${ow}</span>` : '';
     const then = nx && nx.si === f.si && nx.li === f.li ? `<span class="then">then ${Songs.noteName(nx.n)}</span>` : '';
-    $('lessonNext').innerHTML = `<span class="sw">${Songs.noteName(n)}</span>${n.finger.half === 'lower' ? 'bottom' : 'top'} · ${n.finger.finger} finger ${fl}${then}`;
+    $('lessonNext').innerHTML = `<span class="sw">${Songs.noteName(n)}</span>${F.half === 'lower' ? 'bottom' : 'top'} · ${F.finger} finger ${fl}${then}`;
   }
 
   /** Which thumb holds the octave strip ('left' | 'right'), or null when octaves are flicked. */
   const stripSide = () => (CONFIG.gestures.octaveInput === 'flick' ? null : CONFIG.layout.handedness === 'left' ? 'right' : 'left');
+  const fing = n => Songs.fingerFor(n, stripSide());
 
   // ---- listen & hint ---------------------------------------------------------
   function stopListen() {
@@ -2814,9 +2876,10 @@ const Learn = (() => {
   }
   function zoneOf(n) {
     const st = app.state();
-    if (!st.model || !n.finger) return null;
-    const H = st.model.halves[n.finger.half];
-    return H && H.zones[n.finger.finger];
+    const F = n.finger && fing(n);
+    if (!st.model || !F) return null;
+    const H = st.model.halves[F.half];
+    return H && H.zones[F.finger];
   }
   function sound(n, ms) {
     app.playNote(n.semi, ms);
@@ -2864,7 +2927,7 @@ const Learn = (() => {
     ring(g, st, f.n, now, false);
   }
   function ring(g, st, n, now, faint) {
-    const H = st.model.halves[n.finger.half], z = H && H.zones[n.finger.finger];
+    const F = fing(n), H = st.model.halves[F.half], z = H && H.zones[F.finger];
     if (!z) return;
     const r = H.spacing * 0.42;
     if (faint) {
@@ -2882,16 +2945,16 @@ const Learn = (() => {
     g.fillStyle = 'rgba(255,230,170,0.95)';
     g.font = '600 15px -apple-system, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
     g.fillText(Songs.noteName(n).replace(' (upper)', '').replace(' (lower)', ''), z.x, z.y);
-    if (n.finger.flick && st.octStrip) {
+    if (F.flick && st.octStrip) {
       // the octave strip part to hold: glows until held
-      const S = st.octStrip, up = n.finger.flick > 0, ok = st.octave === Math.sign(n.finger.flick);
+      const S = st.octStrip, up = F.flick > 0, ok = st.octave === Math.sign(F.flick);
       g.fillStyle = ok ? 'rgba(159,211,255,0.16)' : `rgba(159,211,255,${0.10 + 0.12 * pulse})`;
       g.fillRect(S.x0, up ? 0 : S.yMid, S.x1 - S.x0, up ? S.yMid : innerHeight - S.yMid);
       g.fillStyle = 'rgba(190,225,255,0.95)';
       g.font = '600 13px -apple-system, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
       g.fillText(ok ? 'held' : up ? '↑ hold' : '↓ hold', (S.x0 + S.x1) / 2, up ? S.yMid / 2 : (S.yMid + innerHeight) / 2);
-    } else if (n.finger.flick) {
-      const up = n.finger.flick > 0, y0 = z.y + (up ? -1 : 1) * (r + 10), y1 = y0 + (up ? -1 : 1) * (14 + 6 * pulse);
+    } else if (F.flick) {
+      const up = F.flick > 0, y0 = z.y + (up ? -1 : 1) * (r + 10), y1 = y0 + (up ? -1 : 1) * (14 + 6 * pulse);
       g.strokeStyle = 'rgba(159,211,255,0.95)'; g.lineWidth = 2.5;
       g.beginPath(); g.moveTo(z.x, y0); g.lineTo(z.x, y1);
       g.moveTo(z.x - 6, y1 + (up ? 6 : -6)); g.lineTo(z.x, y1); g.lineTo(z.x + 6, y1 + (up ? 6 : -6)); g.stroke();
@@ -3031,6 +3094,7 @@ const UI = (() => {
     { section: 'Playing' },
     { key: 'gestures.thumbJaru', label: 'Thumb = jaru key', type: 'check' },
     { key: 'gestures.jaruGlideMs', label: 'Jaru glide time', type: 'range', min: 60, max: 500, step: 10 },
+    { key: 'gestures.landNote', label: 'Where a slide comes to rest', type: 'select', options: () => [['sustained', 'New bow / breath (violin, flute)'], ['all', 'New note on every instrument'], ['off', 'Keep gliding']] },
     { key: 'gestures.slideNotes', label: 'Sliding a finger', type: 'select', options: () => [['auto', 'Run = each note, hold then slide = jaru'], ['pluck', 'Always pluck each note'], ['glide', 'Always glide (jaru)']] },
     { key: 'gestures.slideMap', label: 'A slide plays', type: 'select', options: () => [['zones', 'The swaras it passes (both halves)'], ['steps', 'Fixed steps sideways']] },
     { key: 'gestures.jaruStepFactor', label: 'Slide distance per swara (fixed steps)', type: 'range', min: 0.25, max: 1, step: 0.05 },
@@ -3148,8 +3212,14 @@ const UI = (() => {
     g.strokeStyle = 'rgba(159,211,255,0.16)'; g.lineWidth = 1;
     g.beginPath(); g.moveTo(edge + 0.5, 10); g.lineTo(edge + 0.5, H - 10); g.stroke();
     g.font = '12px -apple-system, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillStyle = `rgba(159,211,255,${octave > 0 ? 0.7 : 0.28})`; g.fillText('↑ 8va', cx, S.yMid / 2);
-    g.fillStyle = `rgba(159,211,255,${octave < 0 ? 0.7 : 0.28})`; g.fillText('↓ 8va', cx, (S.yMid + H) / 2);
+    // which half each part moves: high = the bottom half (Sa' Ri' Ga' Ma'), low = the top half (Pa. Da. Ni.)
+    const label = (on, y, a, b) => {
+      g.fillStyle = `rgba(159,211,255,${on ? 0.7 : 0.28})`;
+      g.font = '12px -apple-system, sans-serif'; g.fillText(a, cx, y - 8);
+      g.font = '10px -apple-system, sans-serif'; g.fillText(b, cx, y + 8);
+    };
+    label(octave > 0, S.yMid / 2, '↑ 8va', 'S R G M');
+    label(octave < 0, (S.yMid + H) / 2, '↓ 8va', 'P D N');
   }
 
   function drawZones(model, debug) {
@@ -3274,7 +3344,7 @@ const UI = (() => {
 const App = (() => {
   const SETTINGS_KEY = 'jdg.settings.v1', SHAPE_KEY = 'jdg.shapes.v2', SEEN_KEY = 'jdg.seen.v1';
   const PERSISTED = ['audio.instrument', 'music.raga', 'music.tonic', 'music.missingSlot', 'audio.masterVolume', 'drone.enabled', 'drone.volume', 'drone.type', 'ui.water', 'ui.breathing', 'ui.breathsPerMin', 'ui.breathWords', 'ui.breathGlow', 'ui.hiRes',
-    'layout.handedness', 'gestures.octaveInput', 'gestures.octaveMode', 'gestures.thumbJaru', 'gestures.jaruGlideMs', 'gestures.slideNotes', 'gestures.jaruStepFactor', 'gestures.slideMap', 'gestures.gamakam',
+    'layout.handedness', 'gestures.octaveInput', 'gestures.octaveMode', 'gestures.thumbJaru', 'gestures.jaruGlideMs', 'gestures.slideNotes', 'gestures.landNote', 'gestures.jaruStepFactor', 'gestures.slideMap', 'gestures.gamakam',
     'feedback.haptics', 'feedback.fretHaptic', 'feedback.fretClickSound', 'feedback.halfCue', 'feedback.edgeTick', 'feedback.cueVolume', 'ui.mode', 'ui.showZones', 'ui.dim', 'ui.debug', 'logging.persist',
     'learn.song', 'learn.strictOctave', 'learn.tempo'];
   const isTouchDevice = (navigator.maxTouchPoints || 0) > 0 || 'ontouchstart' in window;
@@ -3393,6 +3463,7 @@ const App = (() => {
     const midi = pitchOf(entry);
     if (midi == null) return false;
     AudioEngine.noteOn(entry.voiceKey, midi);
+    entry.glided = false;
     // A finger is one string: an earlier touch of the same finger (e.g. still lifting in the other half) lets go of it.
     for (const e of held.values()) if (e !== entry && e.voiceKey === entry.voiceKey) e.voiceKey = null;
     entry.played = true; entry.midi = midi;
@@ -3452,7 +3523,7 @@ const App = (() => {
     const res = Inference.classify(model, points, [...held.values()], infOpts());
     model = res.model;
     const immediate = CONFIG.gestures.octaveMode === 'immediate-then-shift' || CONFIG.gestures.octaveInput === 'strip';   // nothing to wait for without flicks
-    const octBase = octaveNow();
+    const stripSign = octaveNow();
     const jaruKey = CONFIG.gestures.thumbJaru && thumbDown();
     const sounded = [], glided = [];
     // 1) audio first for every finger in the batch
@@ -3460,6 +3531,7 @@ const App = (() => {
       const p = points[i], r = res.results[i];
       if (r.kind === 'finger') {
         const fi = Inference.FINGERS.indexOf(r.finger);
+        const octBase = CONFIG.gestures.octaveInput === 'flick' ? 0 : Gestures.stripOctave(r.half, stripSign);
         const entry = {
           id: p.id, kind: 'finger', half: r.half, finger: r.finger, slot: CONFIG.layout.halves[r.half][fi],
           voiceKey: 'f:' + r.finger, tracker: Gestures.start(p), octave: octBase, octBase, jaruSteps: 0, played: false, bend: 0,
@@ -3518,6 +3590,8 @@ const App = (() => {
       for (const ev of events) handleGesture(e, ev, p);
       // a toward-flick waits to see whether it becomes a climb; if the finger stops (no more moves), it was a flick
       if (tracker.state === 'pending') armPending(e);
+      // no move events come while a finger rests: a timer sees a slide land
+      if (tracker.landAt != null) { clearTimeout(e.landTimer); e.landTimer = setTimeout(() => resolveEntry(e), CONFIG.gestures.landMs + 5); }
     }
   }
   function armPending(e) {
@@ -3532,6 +3606,7 @@ const App = (() => {
     e.tracker = tracker;
     const p = { x: e.lx != null ? e.lx : e.x, y: e.ly != null ? e.ly : e.y, t };
     for (const ev of events) handleGesture(e, ev, p);
+    if (tracker.landAt != null) { clearTimeout(e.landTimer); e.landTimer = setTimeout(() => resolveEntry(e), CONFIG.gestures.landMs + 5); }
     if (tracker.state === 'pending') armPending(e);
     else if (tracker.skip && tracker.skip.k === tracker.k) { clearTimeout(e.dwellTimer); e.dwellTimer = setTimeout(() => resolveEntry(e), Gestures.DEFAULTS.stopMs + 5); }
   }
@@ -3548,11 +3623,33 @@ const App = (() => {
    * a climb is recognised) are spread fillGapMs apart, in order, so each speaks.
    * A queued swara is dropped if the finger has lifted meanwhile.
    */
-  function queueZone(e, ev, p) {
+  function queueZone(e, ev, p) { queueAfter(e, () => zoneNote(e, ev, p), CONFIG.gestures.fillGapMs); }
+  function queueAfter(e, fn, gap) {
     const now = performance.now(), at = Math.max(now, e.nextZoneAt || 0);
-    e.nextZoneAt = at + CONFIG.gestures.fillGapMs;
-    if (at <= now + 1) zoneNote(e, ev, p);
-    else setTimeout(() => { if (held.get(e.id) === e) zoneNote(e, ev, p); }, at - now);
+    e.nextZoneAt = at + gap;
+    if (at <= now + 1) fn();
+    else setTimeout(() => { if (held.get(e.id) === e) fn(); }, at - now);
+  }
+  /** Does a slide landing start a new note on this instrument (CONFIG.gestures.landNote)? */
+  function landsAfresh() {
+    const m = CONFIG.gestures.landNote, inst = CONFIG.instruments[CONFIG.audio.instrument] || {};
+    return m === 'all' || (m === 'sustained' && inst.envelope === 'sustained');
+  }
+  /**
+   * The slide has come to rest on a swara it glided into: that swara gets its
+   * own note (a new bow on the violin, a new breath on the flute), while the
+   * swaras passed on the way stay one gliding note. P M G R: P bowed, M G
+   * glided, R bowed again.
+   */
+  function landNote(e, p) {
+    if (!e.glided || !e.voiceKey || !landsAfresh() || e.midi == null) return;
+    AudioEngine.noteOn(e.voiceKey, e.midi, CONFIG.gestures.landVelocity);
+    for (const o of held.values()) if (o !== e && o.voiceKey === e.voiceKey) o.voiceKey = null;
+    e.glided = false;
+    lastVoiceKey = e.voiceKey;
+    UI.ripple(p.x, p.y, e.label);
+    lastText = `slide landed -> ${e.label} (${e.finger}, new note)`;
+    Log.log('land', { id: e.id, finger: e.finger, swara: e.label, octave: e.octave, half: e.half, x: Math.round(p.x), y: Math.round(p.y) });
   }
   function zoneNote(e, ev, p) {
     if (!e.played) { clearTimeout(e.timer); if (sound(e)) afterSound(e, null); }
@@ -3561,7 +3658,7 @@ const App = (() => {
     e.pitchSemi = semi;
     e.label = Music.labelOf(CONFIG.music.raga, semi);
     e.midi = baseMidi + semi;
-    slideSound(e, e.midi, ev.stepMs, p, { slot: ev.slot, dir: ev.dir, why: ev.why });
+    slideSound(e, e.midi, ev.stepMs, p, Object.assign({ slot: ev.slot, dir: ev.dir, why: ev.why }, ev.land ? { land: true } : {}));
   }
 
   function handleGesture(e, ev, p) {
@@ -3592,6 +3689,8 @@ const App = (() => {
       slideSound(e, midi, ev.stepMs, p, { steps: ev.steps });
     } else if (ev.type === 'zone') {
       queueZone(e, ev, p);
+    } else if (ev.type === 'land') {
+      queueAfter(e, () => landNote(e, p), 0);
     } else if (ev.type === 'zone-skip') {
       // a swara the raga skips this way: it sounds only if the finger rests on it
       clearTimeout(e.dwellTimer);
@@ -3613,13 +3712,15 @@ const App = (() => {
     if (!e.voiceKey) return;   // another touch has taken this finger's string
     const G = CONFIG.gestures, inst = CONFIG.instruments[CONFIG.audio.instrument] || {};
     const art = Gestures.slideArticulation(stepMs, Object.assign({}, G, { sustained: inst.envelope === 'sustained' }));
+    if (info.land && landsAfresh()) art.mode = 'pluck';     // rested on a skipped swara: it is a landing, its own note
     let ok;
     if (art.mode === 'pluck') {
-      AudioEngine.noteOn(e.voiceKey, midi, G.slidePluckVelocity);
+      AudioEngine.noteOn(e.voiceKey, midi, info.land ? G.landVelocity : G.slidePluckVelocity);
       for (const o of held.values()) if (o !== e && o.voiceKey === e.voiceKey) o.voiceKey = null;
       ok = true;
     } else ok = AudioEngine.glide(e.voiceKey, midi, art.glideMs / 1000);
     if (!ok) return;
+    e.glided = art.mode === 'glide';
     lastVoiceKey = e.voiceKey;
     const gesture = art.mode === 'pluck' ? 'slide-note' : 'slide-jaru';
     const where = info.slot != null ? `slot ${info.slot}${info.why && info.why !== 'pass' ? ', ' + info.why : ''}` : `${info.steps > 0 ? '+' : ''}${info.steps}`;
@@ -3649,7 +3750,7 @@ const App = (() => {
     spaceThumb = false;
   }
 
-  function clearEntryTimers(e) { clearTimeout(e.timer); clearTimeout(e.pendTimer); clearTimeout(e.dwellTimer); e.pendTimer = null; }
+  function clearEntryTimers(e) { clearTimeout(e.timer); clearTimeout(e.pendTimer); clearTimeout(e.dwellTimer); clearTimeout(e.landTimer); e.pendTimer = null; }
 
   function onUp(points) {
     if (phase === 'calibrate') return Calib.up(points);
