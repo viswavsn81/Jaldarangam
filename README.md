@@ -82,7 +82,8 @@ between the halves are safe. A faint gliding cue tells you the half changed.
      it, or rest there for a moment.
    - **Where a slide comes to rest is a new note.** On the violin, P M G R as one slide is
      one bow for Pa, Ma and Ga gliding on, then a **new bow** on Ri once your finger stops
-     there (still for about 0.07 s). On the flute it's a new breath. A quick turn (P D P)
+     there (about 0.03 s after it stops). The glided note fades out under the new bow, so the
+     phrase stays one fluid sound. On the flute it's a new breath. A quick turn (P D P)
      doesn't count as stopping, and lifting while still moving doesn't either. *Settings →
      Where a slide comes to rest*: new bow/breath on violin and flute (default), a new note
      on every instrument (mandolin too), or keep gliding.

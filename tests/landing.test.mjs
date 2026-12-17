@@ -49,9 +49,25 @@ test('no movement events while resting: resolve() sees the landing', () => {
   const o = opts('shankarabharanam', 4, 'upper');
   const r = run(o, at('upper', 0), [at('lower', 3), at('lower', 1)]);
   assert.deepEqual(plain(seq(r.log)), [3, 2, 1]);
-  assert.deepEqual(plain(Gestures.resolve(r.tr, r.t + 30, o).events), []);          // not yet
-  const ev = Gestures.resolve(r.tr, r.t + 75, o).events;
+  assert.deepEqual(plain(Gestures.resolve(r.tr, r.t + 35, o).events), []);          // not yet: maybe just a late frame
+  const ev = Gestures.resolve(r.tr, r.t + 50, o).events;                             // no moves for 45 ms: landed
   assert.deepEqual(plain(ev.map(e => [e.type, e.slot])), [['land', 1]]);
+});
+
+test('a turn is not a landing: P D P with the finger slowing, reversing and speeding up again', () => {
+  // along the top row: Pa (200) onto Da (260), braking at 0.05 px/ms^2 to turn at 262, sampled every 8 ms
+  const o = opts('shankarabharanam', 4, 'upper');
+  let tr = Gestures.start({ id: 'f', x: 200, y: 100, t: 0 });
+  const evs = [], a = 0.05, v = 1.2, xTurn = 200 + v * 40 + v * v / (2 * a);
+  const tTurn = 40 + v / a;               // cruise 40 ms then brake
+  const xAt = t => {
+    if (t <= 40) return 200 + v * t;                                    // toward Da
+    const tb = t - 40, x1 = 200 + v * 40;
+    if (tb <= v / a) return x1 + v * tb - a * tb * tb / 2;              // braking
+    const tr2 = t - tTurn; return xTurn - a * tr2 * tr2 / 2;            // back toward Pa, speeding up
+  };
+  for (let t = 4; xAt(t) > 200; t += 8) { const r = Gestures.update(tr, { id: 'f', x: xAt(t), y: 100, t }, o); tr = r.tracker; evs.push(...r.events); }
+  assert.deepEqual(plain(seq(evs)), [5, 4]);
 });
 
 test('a quick turn (P D P M G) is not a landing; the end is', () => {

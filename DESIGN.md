@@ -281,21 +281,28 @@ by finger, so re-striking a finger replaces only that finger's note.
   - Run or jaru, frets, logging and the lesson work as for the fixed-step slide below.
     Steps are logged with their slot and why they sounded (pass / corner / dwell).
 - **Slide landing (v0.8):** where a slide comes to rest is its own note.
-  - The tracker keeps `anc`, where and when the finger last moved more than `landRadiusPx`
-    (8 px), and `landAt`, when the latest slide note began. When the finger has stayed
-    within the radius for `landMs` (70 ms) since both, it emits `{type: 'land'}` once.
-    `Gestures.update` checks this on each move; with no move events (a resting finger),
-    `Gestures.resolve` does, from an App timer re-armed on each move.
-  - A quick turn (P D P) rests for less than 70 ms, so it isn't a landing. Lifting while
-    still moving isn't either. A skipped swara that sounds by resting there (`dwell`) is
+  - The tracker keeps `landAt`, when the latest slide note began, and two anchors: `still`,
+    where and when the finger last moved more than `landStillPx` (2 px), and `anc`, the same
+    for `landRadiusPx` (8 px). It emits `{type: 'land'}` once, when the finger has stopped
+    dead for `landQuickMs` (30 ms) since both, or rested with a little wobble for `landMs`
+    (60 ms). `Gestures.update` checks this on each move. With no move events (a still finger
+    sends none), `Gestures.resolve` does, from an App timer re-armed on each move. It waits
+    `landIdleMs` (45 ms, about 3 frames), so one late frame is not taken for a stop.
+  - v0.8 first waited 70 ms within 8 px and cut the glided note in 12 ms. The violin
+    recordings take 30–200 ms to reach half level, so the landing note dipped and came back
+    late ("S N D P: the P comes after a delay"). Now the glided voice fades out over
+    `landHandoverMs` (180 ms) under the new bow (`AudioEngine.noteOn(..., handoverMs)`). In a
+    browser run with touch moves every 16 ms, the new bow came 30–35 ms after the finger
+    stopped.
+  - Turns: a turn that brakes and reverses within ~40 ms never lands (swept over sample
+    phases at 8 and 16 ms). One that lingers 100 ms or more may: that is a rest. Lifting
+    while still moving is not a landing. A skipped swara that sounds by resting there (`dwell`) is
     itself the landing (`land: true` on the zone event), so it is not sounded twice.
   - App (`landNote`): if the current note was glided into (`entry.glided`), it starts afresh
     with `noteOn` (velocity `landVelocity` 0.9), crossfading from the glided voice: a new
     bow on the violin, a new breath on the flute. Queued after any fill notes still due.
   - `CONFIG.gestures.landNote`: `'sustained'` (violin, flute; default), `'all'` (mandolin
     too: a plucked jaru then re-plucks where it stops), `'off'`.
-  - Tested in a browser simulation at 50 ms per move event, which is slower than a real
-    touch screen, with no landing mid-slide.
 - **Fixed-step slide (v0.2–0.5, `slideMap: 'steps'`):** while a finger is held, horizontal
   movement (|dx| ≥ |dy| to start) moves its note to a neighbouring **raga swara**. Once a slide has begun it
   follows only the sideways position, so a fast run that wanders up or down keeps going.

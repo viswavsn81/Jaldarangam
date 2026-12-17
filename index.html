@@ -380,8 +380,11 @@ const CONFIG = {
     landNote: 'sustained',      // a slide that comes to rest on a swara starts it afresh (new bow / breath):
                                 //   'sustained' (violin, flute) | 'all' (mandolin too) | 'off' (keep gliding)
     landVelocity: 0.9,
-    landMs: 70,                 // resting this long (within landRadiusPx) after a slide note = landed there
+    landMs: 60,                 // resting this long (within landRadiusPx) after a slide note = landed there
     landRadiusPx: 8,
+    landQuickMs: 30, landStillPx: 2,   // ... or stopped dead (within 2 px) this long: lands sooner
+    landIdleMs: 45,             // ... and with no move events at all (a still finger sends none) this long
+    landHandoverMs: 180,        // the glided note fades out under the new bow's attack (violin attacks take 30-200 ms)
     // Pitch bend: slow vertical slide of a held finger (off by default)
     gamakam: false,
     gamakamRange: 2,            // semitones
@@ -1373,8 +1376,10 @@ const Gestures = (() => {
     dwellMs: 140,               // resting (stopped) this long on a skipped swara makes it sound
     zoneMin: -4, zoneMax: 11,   // slot range of a zone slide (lower Pa .. upper Ga)
     octaveFlick: true,          // false: vertical flicks don't change octave (the octave strip does)
-    landMs: 70,                 // a slide that comes to rest this long has landed on its swara (see landCheck)
+    landMs: 60,                 // a slide that comes to rest this long has landed on its swara (see landCheck)
     landRadiusPx: 8,            // ... resting = staying within this distance
+    landQuickMs: 30, landStillPx: 2,   // ... or stopped dead (within 2 px) this long: lands sooner
+    landIdleMs: 45,             // ... and with no move events at all (a still finger sends none) this long
     // octave strip (see octaveStrip)
     stripFrac: 0.12, stripMinPx: 44, stripMaxPx: 110, stripClearFactor: 0.7,
   };
@@ -1403,13 +1408,21 @@ const Gestures = (() => {
    * passed on the way glide (one bow), the one it rests on is its own note (a
    * new bow). tr.landAt is when the latest slide note began (null: nothing to
    * land); tr.anc is where and when the finger last moved more than
-   * landRadiusPx. A brief pause at a turn (P D P) is shorter than landMs.
+   * landRadiusPx (tr.still: landStillPx). It lands once the finger has
+   * stopped dead for landQuickMs (landIdleMs if no move events come at all:
+   * a late frame is not a stop), or rested with a little wobble for landMs.
+   * A turn (P D P) passes through its stop far quicker than that.
    */
   function moveAnchor(tr, p, o) {
     if (!tr.anc || Math.hypot(p.x - tr.anc.x, p.y - tr.anc.y) > o.landRadiusPx) tr.anc = { x: p.x, y: p.y, t: p.t };
+    if (!tr.still || Math.hypot(p.x - tr.still.x, p.y - tr.still.y) > o.landStillPx) tr.still = { x: p.x, y: p.y, t: p.t };
   }
-  function landCheck(tr, t, o, events) {
-    if (tr.landAt == null || !tr.anc || t - Math.max(tr.anc.t, tr.landAt) < o.landMs) return;
+  /** moving: called on a move event; otherwise from resolve, when no moves came (then wait landIdleMs, so a late frame isn't a stop). */
+  function landCheck(tr, t, o, events, moving) {
+    if (tr.landAt == null || !tr.anc) return;
+    // stopped dead (landStillPx for landQuickMs), or resting with a little wobble (landRadiusPx for landMs)
+    const dead = tr.still && t - Math.max(tr.still.t, tr.landAt) >= (moving ? o.landQuickMs : o.landIdleMs);
+    if (!dead && t - Math.max(tr.anc.t, tr.landAt) < o.landMs) return;
     tr.landAt = null;
     events.push({ type: 'land', slot: tr.k != null ? tr.k : null, steps: tr.jaruSteps });
   }
@@ -1458,7 +1471,7 @@ const Gestures = (() => {
         events.push({ type: 'jaru', steps: s, stepMs });
       }
     }
-    landCheck(tr, p.t, o, events);
+    landCheck(tr, p.t, o, events, true);
 
     if (tr.state === 'window' && dt <= o.swipeWindowMs) {
       if (o.octaveFlick && tr.jaruSteps === 0 && Math.abs(dy) >= o.swipeThresholdPx && Math.abs(dy) >= o.swipeVerticality * Math.abs(dx)) {
@@ -1601,7 +1614,7 @@ const Gestures = (() => {
         if (reached && (sk.ext - s) * sk.dir >= o.cornerBack) emitZone(tr, 'corner', p.t, events);   // turned back here: it was meant
       }
     }
-    landCheck(tr, p.t, o, events);
+    landCheck(tr, p.t, o, events, true);
     if (tr.state === 'held' && o.gamakam && !tr.sliding) bendStep(tr, p, o, events);
     return { tracker: tr, events };
   }
@@ -1964,12 +1977,14 @@ const AudioEngine = (() => {
 
   /**
    * Start a note now. voiceKey identifies the finger: re-striking the same
-   * finger replaces only that finger's previous voice.
+   * finger replaces only that finger's previous voice, in voiceStealFadeMs,
+   * or over handoverMs when given (a slide landing: the glided note carries
+   * on under the new bow's attack, so the sound never dips).
    */
-  function noteOn(voiceKey, midi, velocity = 1) {
+  function noteOn(voiceKey, midi, velocity = 1, handoverMs) {
     const now = ctx.currentTime;
     const old = voices.get(voiceKey);
-    if (old) release(old, now, A.voiceStealFadeMs / 1000);
+    if (old) release(old, now, (handoverMs || A.voiceStealFadeMs) / 1000);
     if (voices.size >= A.maxVoices) { // steal the oldest voice
       let oldestKey = null, oldest = Infinity;
       for (const [k, v] of voices) if (v.startedAt < oldest) { oldest = v.startedAt; oldestKey = k; }
@@ -3591,7 +3606,7 @@ const App = (() => {
       // a toward-flick waits to see whether it becomes a climb; if the finger stops (no more moves), it was a flick
       if (tracker.state === 'pending') armPending(e);
       // no move events come while a finger rests: a timer sees a slide land
-      if (tracker.landAt != null) { clearTimeout(e.landTimer); e.landTimer = setTimeout(() => resolveEntry(e), CONFIG.gestures.landMs + 5); }
+      if (tracker.landAt != null) { clearTimeout(e.landTimer); e.landTimer = setTimeout(() => resolveEntry(e), CONFIG.gestures.landIdleMs + 5); }
     }
   }
   function armPending(e) {
@@ -3606,7 +3621,7 @@ const App = (() => {
     e.tracker = tracker;
     const p = { x: e.lx != null ? e.lx : e.x, y: e.ly != null ? e.ly : e.y, t };
     for (const ev of events) handleGesture(e, ev, p);
-    if (tracker.landAt != null) { clearTimeout(e.landTimer); e.landTimer = setTimeout(() => resolveEntry(e), CONFIG.gestures.landMs + 5); }
+    if (tracker.landAt != null) { clearTimeout(e.landTimer); e.landTimer = setTimeout(() => resolveEntry(e), CONFIG.gestures.landIdleMs + 5); }
     if (tracker.state === 'pending') armPending(e);
     else if (tracker.skip && tracker.skip.k === tracker.k) { clearTimeout(e.dwellTimer); e.dwellTimer = setTimeout(() => resolveEntry(e), Gestures.DEFAULTS.stopMs + 5); }
   }
@@ -3643,7 +3658,7 @@ const App = (() => {
    */
   function landNote(e, p) {
     if (!e.glided || !e.voiceKey || !landsAfresh() || e.midi == null) return;
-    AudioEngine.noteOn(e.voiceKey, e.midi, CONFIG.gestures.landVelocity);
+    AudioEngine.noteOn(e.voiceKey, e.midi, CONFIG.gestures.landVelocity, CONFIG.gestures.landHandoverMs);
     for (const o of held.values()) if (o !== e && o.voiceKey === e.voiceKey) o.voiceKey = null;
     e.glided = false;
     lastVoiceKey = e.voiceKey;
@@ -3715,7 +3730,7 @@ const App = (() => {
     if (info.land && landsAfresh()) art.mode = 'pluck';     // rested on a skipped swara: it is a landing, its own note
     let ok;
     if (art.mode === 'pluck') {
-      AudioEngine.noteOn(e.voiceKey, midi, info.land ? G.landVelocity : G.slidePluckVelocity);
+      AudioEngine.noteOn(e.voiceKey, midi, info.land ? G.landVelocity : G.slidePluckVelocity, info.land ? G.landHandoverMs : undefined);
       for (const o of held.values()) if (o !== e && o.voiceKey === e.voiceKey) o.voiceKey = null;
       ok = true;
     } else ok = AudioEngine.glide(e.voiceKey, midi, art.glideMs / 1000);
