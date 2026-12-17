@@ -80,15 +80,23 @@ between the halves are safe. A faint gliding cue tells you the half changed.
      P (no Ga on the way up), Pa down to Sa plays P M G R S. Swaras the raga leaves out
      (Mohanam's Ma, Ni) never sound. To play a swara the raga skips that way, turn back on
      it, or rest there for a moment.
+   - **Violin and flute glide like a fretless string.** Between swaras the pitch follows
+     your finger, with no steps. It lingers a little near each swara's place, so a swish
+     still says each swara. Where you stop, it lands exactly on a raga swara: stop part way
+     between Ri and Ga and it settles back on Ri. *Settings → Continuous glide: pull toward
+     each swara*: 0 is a pure fretless slide, higher is cleaner phrases. *Between swaras,
+     a slide → Steps from swara to swara* brings back the v0.8 sound.
    - **Where a slide comes to rest is a new note.** On the violin, P M G R as one slide is
-     one bow for Pa, Ma and Ga gliding on, then a **new bow** on Ri once your finger stops
-     there (about 0.03 s after it stops). The glided note fades out under the new bow, so the
-     phrase stays one fluid sound. On the flute it's a new breath. A quick turn (P D P)
-     doesn't count as stopping, and lifting while still moving doesn't either. *Settings →
-     Where a slide comes to rest*: new bow/breath on violin and flute (default), a new note
-     on every instrument (mandolin too), or keep gliding.
+     one bow for Pa, Ma and Ga gliding on, then a **new bow** on Ri. The app sees your
+     finger braking and bows Ri as you arrive, before the finger has quite stopped. On the
+     flute it's a new breath. Lifting while still moving is not a landing.
+     - A fast turn (the Da in P D P) brakes like a stop, so it gets a bow change too. To bow
+       only where the finger really stops (a little later), turn off *New bow as the finger
+       arrives*.
+     - *Where a slide comes to rest*: new bow/breath on violin and flute (default), a new
+       note on every instrument (mandolin too), or keep gliding.
    - **Hold, then slide = jaru:** hold Ri, then slide right → it glides into Ga.
-   - **Touch and keep sliding = a phrase:** each swara is plucked. The rule: a swara reached
+   - **Touch and keep sliding = a phrase (mandolin):** each swara is plucked. The rule: a swara reached
      within 0.4 s of the previous note is part of a run (plucked); after a longer hold, it's
      a jaru (glide). Settings can make it always pluck or always glide.
    - **Octave flick or climb?** (Only with *Octave → Flick* or *Both*.) A quick short flick
@@ -97,7 +105,7 @@ between the halves are safe. A faint gliding cue tells you the half changed.
      other half is always a climb.
    - *Settings → A slide plays → Fixed steps sideways* brings back the v0.5 slide: sideways
      only, a fixed distance per swara from where the finger landed.
-   - On the flute, slides are always smooth (legato), with shorter glides when fast.
+   - On the mandolin, a slide still plucks or glides swara by swara (it is fretted).
    - **Thumb jaru** is a second way to glide, below.
    - **Thumb jaru (optional, off by default; like the hardware's gamakam key):** while a note rings, put your **thumb** down
      and press another finger. The ringing note glides (200 ms) to that finger's swara, in
@@ -175,6 +183,9 @@ Gear → **Learn a song** → pick a song → **Start lesson**.
   - *Octave*: other thumb on the edge strip (default), flick a finger up / down, or both.
   - *Where a slide comes to rest*: a new bow / breath on violin and flute (default), a new
     note on every instrument, or keep gliding.
+  - *Between swaras, a slide*: glides continuously on violin and flute (default), on every
+    instrument, or steps from swara to swara. *Continuous glide: pull toward each swara*
+    (default 60%). *New bow as the finger arrives* (on).
   - Octave flick mode (flicks only): *Play, then shift* sounds at once and re-tunes on a
     flick. *Wait for flick* waits up to 250 ms for the gesture.
   - Pitch bend, hand, and Mohanam gaps (the Ma/Ni fingers play the next swara, or stay

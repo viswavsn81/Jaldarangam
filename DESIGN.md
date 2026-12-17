@@ -59,6 +59,13 @@ hand never searches the layout.
      never becomes the Sa above it.
    - **Slide landings:** where a slide comes to rest is a new note (a new bow on the
      violin): P M G R = Pa bowed, Ma Ga glided, Ri bowed again.
+14. v0.9:
+   - **Bow on arrival:** the new bow is predicted from the finger braking, so it comes as
+     the finger reaches the swara, not after it stops, and it skips the recording's slow
+     swell.
+   - **Fretless glide** on violin and flute: between swaras the pitch follows the finger with
+     no steps, and it lands exactly on a raga swara. Fixed a gap (the pitch dropped to
+     nothing) in glides that were redirected mid-way.
 
 ## Code structure
 `index.html` holds every section in order: CONFIG → MUSIC → SONGS → INFERENCE → GESTURES → AUDIO →
@@ -280,29 +287,103 @@ by finger, so re-striking a finger replaces only that finger's note.
   - With pitch bend on, vertical moves bend; climbing to the other half is off.
   - Run or jaru, frets, logging and the lesson work as for the fixed-step slide below.
     Steps are logged with their slot and why they sounded (pass / corner / dwell).
-- **Slide landing (v0.8):** where a slide comes to rest is its own note.
-  - The tracker keeps `landAt`, when the latest slide note began, and two anchors: `still`,
-    where and when the finger last moved more than `landStillPx` (2 px), and `anc`, the same
-    for `landRadiusPx` (8 px). It emits `{type: 'land'}` once, when the finger has stopped
-    dead for `landQuickMs` (30 ms) since both, or rested with a little wobble for `landMs`
-    (60 ms). `Gestures.update` checks this on each move. With no move events (a still finger
-    sends none), `Gestures.resolve` does, from an App timer re-armed on each move. It waits
-    `landIdleMs` (45 ms, about 3 frames), so one late frame is not taken for a stop.
-  - v0.8 first waited 70 ms within 8 px and cut the glided note in 12 ms. The violin
-    recordings take 30–200 ms to reach half level, so the landing note dipped and came back
-    late ("S N D P: the P comes after a delay"). Now the glided voice fades out over
-    `landHandoverMs` (180 ms) under the new bow (`AudioEngine.noteOn(..., handoverMs)`). In a
-    browser run with touch moves every 16 ms, the new bow came 30–35 ms after the finger
-    stopped.
-  - Turns: a turn that brakes and reverses within ~40 ms never lands (swept over sample
-    phases at 8 and 16 ms). One that lingers 100 ms or more may: that is a rest. Lifting
-    while still moving is not a landing. A skipped swara that sounds by resting there (`dwell`) is
-    itself the landing (`land: true` on the zone event), so it is not sounded twice.
-  - App (`landNote`): if the current note was glided into (`entry.glided`), it starts afresh
-    with `noteOn` (velocity `landVelocity` 0.9), crossfading from the glided voice: a new
-    bow on the violin, a new breath on the flute. Queued after any fill notes still due.
+- **Slide landing (v0.8–0.9):** where a slide comes to rest is its own note: a new bow on
+  the violin, a new breath on the flute (P M G R = Pa bowed, Ma Ga glided, Ri bowed).
+  - **Where the delay came from** (v0.8, "S N D P: the P comes after a delay"). Three parts
+    after the finger reached Pa: it was still braking for 50–100 ms; the stop took 30–70 ms
+    to detect; and the new bow's recording took 30–200 ms to swell to half level, while the
+    glided note was cut in 12 ms (a dip).
+  - **1. Predict the stop** (`predictLand`, `landPredict`, default on). A finger reaching
+    for a place brakes smoothly, so while it decelerates, its stop is about v²/2|a| ahead
+    (`fitPath`: a least-squares quadratic over the last `predictWindowMs`, 60 ms, of
+    samples). For a minimum-jerk movement this is close over the last part and too far
+    earlier, so the prediction only ever waits. It lands when all of these hold:
+    - the finger itself (distance travelled on the glass) is braking, below
+      `predictPeakFrac` (0.8) of the stroke's top speed, to stop within `predictReach`
+      (0.45) × finger spacing;
+    - it is heading straight (under `predictMaxTurnDeg`, 30°, between the two halves of the
+      window). At a corner the heading swings, and chords between samples cut the corner,
+      which looks like braking;
+    - the stop in slots is on the swara just reached (`reach` ≤ 0.45 of a step past its
+      place).
+    - Only for a swara just reached by the slide (`landZone`). Simulated minimum-jerk
+      swishes S → P. (three places): the bow comes as the finger reaches Pa's place, 40 ms
+      (200 ms swish) to 180 ms (700 ms swish) before it stops, at 8 and 16 ms per event. A
+      smooth stroke through a sharp corner (P down to M, back to R) is not predicted at the
+      corner (tested).
+    - **Turns:** braking to reverse (P D P) looks exactly like braking to stop until the
+      finger turns back, so with prediction a turn gets a bow change. That is the cost of
+      not waiting. With *New bow as the finger arrives* off, turns are never landings and
+      the bow waits for the stop.
+  - **2. Stop detection** (fallback, and the only way with prediction off): `still`, where
+    and when the finger last moved more than `landStillPx` (2 px), and `anc`, the same for
+    `landRadiusPx` (8 px). It lands when the finger has stopped dead for `landQuickMs`
+    (30 ms), or rested with a little wobble for `landMs` (60 ms). `Gestures.update` checks
+    this on each move. With no move events (a still finger sends none), `Gestures.resolve`
+    checks it from an App timer and waits `landIdleMs` (60 ms), so late frames are not
+    taken for a stop. A turn that brakes and reverses within ~40 ms never lands this way.
+  - **3. A crisp bow change:** `AudioEngine.swellOf` measures, once per loaded bowed/blown
+    sample, the time to half its sustained level (RMS, 5 ms windows). A landing bow
+    (`noteOn(..., {crisp: true, handoverMs})`) starts there with a 12 ms fade-in, and the
+    glided voice fades out over `landHandoverMs` (60 ms) under it. A tapped note keeps the
+    full natural attack.
+  - A skipped swara that a landing rests on sounds there (`landNow` → `dwell`, `land: true`
+    on the zone event), not twice.
   - `CONFIG.gestures.landNote`: `'sustained'` (violin, flute; default), `'all'` (mandolin
-    too: a plucked jaru then re-plucks where it stops), `'off'`.
+    too), `'off'`.
+- **Continuous (fretless) glide (v0.9, `slidePitch: 'sustained'`, violin and flute):**
+  between swaras the pitch follows the finger with no steps, and it lands exactly on a raga
+  swara.
+  - Before, a slide stepped: each swara reached started a 25–200 ms glide to that swara, then
+    held it until the next one (a staircase with rounded corners: "minor breaks").
+  - `Gestures.fieldPitch(s, anchors, magnet)`: the place on the field (slots, as for zone
+    slides) → pitch. Anchors are the raga's swaras at their places, in the finger's octave.
+    Between two neighbours the pitch moves from one to the next with no step. `glideMagnet`
+    (0–1, default 0.6) makes it linger near each swara's place and move mostly in the gap:
+    `(1 − m)·u + m·smoothstep((u − 0.3m)/(1 − 0.6m))`. 0 is a straight fretless line.
+    Swaras the raga omits are not anchors (Mohanam Ga → Pa is one glide).
+  - The App (`followPitch`) sets the pitch on every move with `AudioEngine.setPitch`: a
+    `setTargetAtTime` with `glideSmoothMs` (15 ms) smoothing between touch events. The zone
+    walk still runs for the fret ticks, labels, lessons, the log and the landing note. It
+    no longer moves the pitch.
+  - **Landing on the raga:** with `landAny`, any movement then a stop is a landing. If a new
+    swara was reached, it is a new bow (above). Otherwise the pitch settles onto the walk's
+    swara over `landSnapMs` (60 ms): a finger that drifts part way toward Ga and stops goes
+    back to Ri, in tune.
+  - After landing, the pitch holds on the swara (`hold`) while the finger finishes its
+    approach (a predicted landing comes before the stop) and until it moves `holdSlackSlots`
+    (0.1 of a step) away. Then it starts from the swara and the difference from the field
+    fades out by the next swara's place (`corr`), so there is no jump wherever on the place
+    the finger rested.
+  - A fretless glide can be very slow (a swara a second ≈ 60 px/s), so in this mode only a
+    really still finger has stopped: 1.5 px for 50 ms, or 4 px for 120 ms.
+  - **Every pitch change of a sounding voice is now a `setTargetAtTime` from the current
+    pitch** (`glide` too: 95% there after the glide time). In Chrome, `cancelAndHoldAtTime`
+    in the middle of a `setTargetAtTime`, followed by an exponential ramp, dropped the
+    playback rate to 0 for the length of the ramp: a gap (found by sampling the rate every
+    few ms in a browser run).
+  - Browser run (violin, touch moves every 16 ms):
+    - S N. D. P. and P M G R swishes: the pitch is continuous (largest change between rate
+      samples ~0.5–0.7 semitone in ~13 ms, the speed of the swish). The final swara is
+      bowed exactly in tune as the finger arrives, 70–100 ms before it stops.
+    - A slow glide Ri → Ga over 0.9 s rises smoothly and is bowed on Ga as it arrives.
+    - Stopping a third of the way to Ga settles back on Ri.
+  - **How hard is it to play?** Fully fretless (magnet 0) is the hardest: every in-between
+    position is heard. There are no physical frets and the eyes are off the glass, so the
+    passing pitches are only as good as the finger's placement. A fast phrase blurs into
+    one slide instead of distinct swaras; Carnatic violin plays fast phrases as fingered
+    notes and keeps slides for gamakas. What keeps it playable:
+    - the landing always ends exactly on a raga swara;
+    - the magnet holds the pitch near each swara's place, so a swish still says each swara
+      and a slightly misplaced stop is nearly in tune before it settles;
+    - the fret tick still marks each swara passed;
+    - the raga is still the dictionary for the notes the slide lands on and counts.
+    - The default (0.6) leans toward "glide between notes" rather than "slide anywhere".
+      Turn it up for cleaner phrases; set 0 for a pure fretless glide, or *Steps from swara
+      to swara* for the v0.8 sound.
+  - Known: the magnet treats every raga swara alike, so Malahari's Ga (skipped going up)
+    still lingers a little in an upward glide from Ri to Ma. Making anchors depend on
+    direction would jump at every turn.
 - **Fixed-step slide (v0.2–0.5, `slideMap: 'steps'`):** while a finger is held, horizontal
   movement (|dx| ≥ |dy| to start) moves its note to a neighbouring **raga swara**. Once a slide has begun it
   follows only the sideways position, so a fast run that wanders up or down keeps going.
@@ -320,7 +401,8 @@ by finger, so re-striking a finger replaces only that finger's note.
       difference is whether the note was held first.
     - Sustained instruments always glide (legato).
     - Glide time = clamp(0.5 × stepMs, 25 ms, `jaruGlideMs`), so fast legato keeps up with
-      the finger. A new glide starts from the current pitch (`cancelAndHoldAtTime`).
+      the finger. A new glide starts from the current pitch (`setTargetAtTime`; see the
+      continuous glide for why not `cancelAndHoldAtTime`).
     - Tuned in a browser simulation only: a fast phrase by hand is ~170–240 ms per step, and
       a change of direction needs ~1.5 steps of travel because of the hysteresis.
   - Steps follow the raga (`Music.stepSwara`), so Mohanam's Ga + right is Pa, and Sa' + right

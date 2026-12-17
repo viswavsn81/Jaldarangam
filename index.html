@@ -383,8 +383,15 @@ const CONFIG = {
     landMs: 60,                 // resting this long (within landRadiusPx) after a slide note = landed there
     landRadiusPx: 8,
     landQuickMs: 30, landStillPx: 2,   // ... or stopped dead (within 2 px) this long: lands sooner
-    landIdleMs: 45,             // ... and with no move events at all (a still finger sends none) this long
-    landHandoverMs: 180,        // the glided note fades out under the new bow's attack (violin attacks take 30-200 ms)
+    landIdleMs: 60,             // ... and with no move events at all (a still finger sends none) this long
+    landHandoverMs: 60,         // the glided note fades out under the new bow (which skips its slow swell)
+    landPredict: true,          // bow as the slowing finger heads to a stop on the swara, not after it stops
+    slidePitch: 'sustained',    // between swaras the pitch follows the finger (fretless glide), landing on a raga swara:
+                                //   'sustained' (violin, flute) | 'all' | 'off' (steps from swara to swara)
+    glideMagnet: 0.6,           // ... pull toward each swara's place (0 = straight fretless line, 1 = strong)
+    glideSmoothMs: 15,          // ... smoothing of the pitch between touch events
+    landSnapMs: 60,             // ... a landing without a new bow settles onto the swara this fast
+    holdSlackSlots: 0.1,        // ... after landing, the pitch stays on the swara until the finger moves this far (of a step)
     // Pitch bend: slow vertical slide of a held finger (off by default)
     gamakam: false,
     gamakamRange: 2,            // semitones
@@ -1379,7 +1386,14 @@ const Gestures = (() => {
     landMs: 60,                 // a slide that comes to rest this long has landed on its swara (see landCheck)
     landRadiusPx: 8,            // ... resting = staying within this distance
     landQuickMs: 30, landStillPx: 2,   // ... or stopped dead (within 2 px) this long: lands sooner
-    landIdleMs: 45,             // ... and with no move events at all (a still finger sends none) this long
+    landIdleMs: 60,             // ... and with no move events at all (a still finger sends none) this long
+    landPredict: true,          // zone slides: land as soon as the slowing finger is heading to a stop on this swara
+    predictWindowMs: 60,        // ... from a fit of the last 60 ms of the finger's path
+    predictReach: 0.45,         // ... stopping within this far (of a step) past the swara's place
+    predictPeakFrac: 0.8,       // ... and already slower than this much of the stroke's top speed
+    predictMaxTurnDeg: 30,      // ... and heading straight (a corner is not a stop)
+    landAny: false,             // continuous glide: any movement then a stop is a landing (the pitch settles on the swara)
+    glideMagnet: 0.6,           // continuous glide: pull toward each swara's place (0 = fretless, 1 = strong)
     // octave strip (see octaveStrip)
     stripFrac: 0.12, stripMinPx: 44, stripMaxPx: 110, stripClearFactor: 0.7,
   };
@@ -1423,8 +1437,7 @@ const Gestures = (() => {
     // stopped dead (landStillPx for landQuickMs), or resting with a little wobble (landRadiusPx for landMs)
     const dead = tr.still && t - Math.max(tr.still.t, tr.landAt) >= (moving ? o.landQuickMs : o.landIdleMs);
     if (!dead && t - Math.max(tr.anc.t, tr.landAt) < o.landMs) return;
-    tr.landAt = null;
-    events.push({ type: 'land', slot: tr.k != null ? tr.k : null, steps: tr.jaruSteps });
+    landNow(tr, t, events, false);
   }
 
   /**
@@ -1467,7 +1480,7 @@ const Gestures = (() => {
       if (s !== tr.jaruSteps) {
         // time since the last note began (touch-down or previous step): short = a run, long = a held note, then a jaru
         const stepMs = p.t - tr.lastStepT;
-        tr.jaruSteps = s; tr.sliding = true; tr.lastStepT = p.t; tr.landAt = p.t;
+        tr.jaruSteps = s; tr.sliding = true; tr.lastStepT = p.t; tr.landAt = p.t; tr.landZone = true;
         events.push({ type: 'jaru', steps: s, stepMs });
       }
     }
@@ -1540,7 +1553,7 @@ const Gestures = (() => {
     // resting on a skipped swara makes it sound: that is a landing already
     const land = why === 'dwell';
     events.push(Object.assign({ type: 'zone', slot: tr.k, dir: tr.dir || 0, stepMs: t - tr.lastStepT, why }, land ? { land } : {}));
-    tr.lastStepT = t; tr.sounded = tr.k; tr.skip = null; tr.sliding = true; tr.landAt = land ? null : t;
+    tr.lastStepT = t; tr.sounded = tr.k; tr.skip = null; tr.sliding = true; tr.landAt = land ? null : t; tr.landZone = !land;
   }
 
   /**
@@ -1602,6 +1615,10 @@ const Gestures = (() => {
 
     // 2) walk the field: every slot crossed is a step (with hysteresis)
     const s = f.s - tr.off, h = o.jaruHysteresis;
+    tr.s = s;
+    tr.arc = (tr.arc || 0) + (tr.hist && tr.hist.length ? Math.hypot(p.x - tr.hx, p.y - tr.hy) : 0);   // distance travelled on the glass
+    tr.hx = p.x; tr.hy = p.y;
+    tr.hist = (tr.hist || []).filter(q => p.t - q.t <= o.predictWindowMs).concat([{ t: p.t, s, L: tr.arc, x: p.x, y: p.y }]);
     let moved = false;
     while (s >= tr.k + 0.5 + h && tr.k < o.zoneMax) { tr.k++; zoneStep(tr, 1, p.t, o, events); moved = true; }
     while (s <= tr.k - 0.5 - h && tr.k > o.zoneMin) { tr.k--; zoneStep(tr, -1, p.t, o, events); moved = true; }
@@ -1614,9 +1631,93 @@ const Gestures = (() => {
         if (reached && (sk.ext - s) * sk.dir >= o.cornerBack) emitZone(tr, 'corner', p.t, events);   // turned back here: it was meant
       }
     }
+    // continuous glide: the pitch has followed the finger, so any stop after a move must settle it on a swara
+    if (o.landAny && tr.landAt == null && tr.still && tr.still.t === p.t && tr.state !== 'pending') { tr.landAt = p.t; tr.landZone = false; }
+    if (o.landPredict) predictLand(tr, p.t, o, events);
     landCheck(tr, p.t, o, events, true);
     if (tr.state === 'held' && o.gamakam && !tr.sliding) bendStep(tr, p, o, events);
     return { tracker: tr, events };
+  }
+
+  /**
+   * Least-squares y(t) = c0 + c1 t + c2 t^2 over the recent path (t relative
+   * to now; key 's' = place in slots, 'L' = distance travelled in px)
+   * -> { s, v, a } now (value, per ms, per ms^2), or null.
+   */
+  function fitPath(hist, now, key) {
+    if (!hist || hist.length < 4 || now - hist[0].t < 20) return null;
+    let n = 0, t1 = 0, t2 = 0, t3 = 0, t4 = 0, y0 = 0, y1 = 0, y2 = 0;
+    for (const q of hist) {
+      const t = q.t - now, tt = t * t, y = q[key];
+      n++; t1 += t; t2 += tt; t3 += tt * t; t4 += tt * tt; y0 += y; y1 += y * t; y2 += y * tt;
+    }
+    const det3 = (a, b, c, d, e, f, g, h, i) => a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g);
+    const D = det3(n, t1, t2, t1, t2, t3, t2, t3, t4);
+    if (Math.abs(D) < 1e-9) return null;
+    return {
+      s: det3(y0, t1, t2, y1, t2, t3, y2, t3, t4) / D,
+      v: det3(n, y0, t2, t1, y1, t3, t2, y2, t4) / D,
+      a: 2 * det3(n, t1, y0, t1, t2, y1, t2, t3, y2) / D,
+    };
+  }
+
+  /**
+   * Predicted landing: a reaching finger slows smoothly to its target, so
+   * while it decelerates, where it will stop is about v^2 / 2|a| further on
+   * (close for the last part of a smooth movement; too far earlier on, which
+   * only makes the prediction wait). Checked on the distance travelled (a
+   * corner, where only the place in slots slows, is not a stop) and on the
+   * place in slots (the stop must be on this swara). If that stop is on the swara just reached,
+   * it lands now, as the finger arrives, not after it has stopped. A turn
+   * (P D P) also stops for an instant, so its swara gets a new bow too (a bow
+   * change at the turn). A wrong guess costs one extra bow; a missed one
+   * falls back to landCheck.
+   */
+  function predictLand(tr, t, o, events) {
+    if (tr.landAt == null || !tr.landZone || !tr.dir || tr.k == null) return;   // only onto a swara just reached
+    // 1) the finger itself is braking to a stop close by (not just turning a corner, where its place in slots slows)
+    const g = fitPath(tr.hist, t, 'L');
+    if (!g) return;
+    tr.gPeak = Math.max(tr.gPeak || 0, g.v);
+    const row = o.geom.lower, spacing = Math.abs(row[row.length - 1].x - row[0].x) / (row.length - 1) || 60;
+    if (g.v <= 0 || g.a >= 0 || g.v > o.predictPeakFrac * tr.gPeak || g.v * g.v / (2 * -g.a) > o.predictReach * spacing) return;
+    // ... in a straight line: at a corner the heading swings (and the chords cut it, which looks like braking)
+    const H = tr.hist, m = H[H.length >> 1], q0 = H[0], q1 = H[H.length - 1];
+    const ax = m.x - q0.x, ay = m.y - q0.y, bx = q1.x - m.x, by = q1.y - m.y, na = Math.hypot(ax, ay), nb = Math.hypot(bx, by);
+    if (na > 0.5 && nb > 0.5 && (ax * bx + ay * by) / (na * nb) < Math.cos(o.predictMaxTurnDeg * Math.PI / 180)) return;
+    // 2) ... and on the swara just reached
+    const f = fitPath(tr.hist, t, 's');
+    const dir = tr.dir, v = f.v * dir, a = f.a * dir;
+    const stop = v > 0 && a < 0 ? f.s + dir * v * v / (2 * -a) : f.s;
+    const reach = (stop - tr.k) * dir;
+    if (reach > o.predictReach || reach < -0.5 - o.jaruHysteresis) return;
+    landNow(tr, t, events, true);
+  }
+  /**
+   * Continuous (fretless) glide: the pitch for a place s on the swara field.
+   * anchors: [{k, semi}] the raga's swaras at their places (slots), ascending.
+   * Between two neighbours it moves from one swara's pitch to the next with
+   * no step; magnet (0..1) pulls it toward the swaras, so it lingers near each
+   * swara's place and moves mostly in the gap (0 = straight line: fretless).
+   * Past the ends it holds the end swara. -> semitones above middle Sa.
+   */
+  function fieldPitch(s, anchors, magnet) {
+    if (!anchors.length) return 0;
+    if (s <= anchors[0].k) return anchors[0].semi;
+    const last = anchors[anchors.length - 1];
+    if (s >= last.k) return last.semi;
+    let i = 1;
+    while (anchors[i].k < s) i++;
+    const a = anchors[i - 1], b = anchors[i], u = (s - a.k) / (b.k - a.k);
+    const m = Math.max(0, Math.min(1, magnet || 0)), w = 0.3 * m;
+    const x = Math.max(0, Math.min(1, (u - w) / (1 - 2 * w))), ss = x * x * (3 - 2 * x);
+    return a.semi + (b.semi - a.semi) * ((1 - m) * u + m * ss);
+  }
+  /** A landing: on a swara the raga skips this way, resting there is what makes it sound (a dwell). */
+  function landNow(tr, t, events, predicted) {
+    if (tr.skip && tr.skip.k === tr.k) { emitZone(tr, 'dwell', t, events); return; }
+    tr.landAt = null;
+    events.push(Object.assign({ type: 'land', slot: tr.k != null ? tr.k : null, steps: tr.jaruSteps }, predicted ? { predicted } : {}));
   }
 
   /**
@@ -1722,7 +1823,7 @@ const Gestures = (() => {
     return p.y < strip.yMid ? 1 : -1;
   }
 
-  return { DEFAULTS, start, update, resolve, lift, rowAt, fieldAt, octaveStrip, octaveAt, stripOctave, jaruStepsFor, oneEuroStep, fretsCrossed, slideArticulation };
+  return { DEFAULTS, start, update, resolve, lift, rowAt, fieldAt, fieldPitch, octaveStrip, octaveAt, stripOctave, jaruStepsFor, oneEuroStep, fretsCrossed, slideArticulation };
 })();
 /*@end gestures*/
 
@@ -1878,6 +1979,7 @@ const AudioEngine = (() => {
             const ar = await (await fetch(b.base + f.file)).arrayBuffer();
             const buffer = await decode(ar);
             b.loaded.set(f.midi, { midi: f.midi, buffer, start: f.start || 0, gain: f.gain || 1,
+              swell: b.envelope === 'sustained' ? swellOf(buffer, f.start || 0) : 0,
               tune: Math.pow(2, -(f.cents || 0) / 1200),                     // correct the player's intonation
               loop: f.loopEnd > f.loopStart ? [f.loopStart, f.loopEnd] : null });
           })().catch(e => console.warn('Sample failed:', f.file, e)));
@@ -1891,6 +1993,23 @@ const AudioEngine = (() => {
     return { total: need.length, loaded: need.filter(f => b.loaded.has(f.midi)).length };
   }
 
+  /**
+   * A bowed or blown recording starts with a swell (the violin's take 30-200
+   * ms to reach half their sustained level). -> seconds from the start to that
+   * half level, so a bow change can start there and speak at once.
+   */
+  function swellOf(buffer, start) {
+    const d = buffer.getChannelData(0), sr = buffer.sampleRate, win = Math.round(sr * 0.005);
+    const i0 = Math.round(start * sr), rms = i => { let a = 0; for (let k = i; k < i + win && k < d.length; k++) a += d[k] * d[k]; return Math.sqrt(a / win); };
+    const ref = [];
+    for (let i = i0 + Math.round(sr * 0.35); i < Math.min(d.length - win, i0 + sr); i += win) ref.push(rms(i));
+    if (ref.length < 4) return 0;
+    ref.sort((x, y) => x - y);
+    const half = 0.5 * ref[ref.length >> 1];
+    for (let i = i0; i < i0 + sr * 0.3 && i < d.length - win; i += win) if (rms(i) >= half) return (i - i0) / sr;
+    return 0;
+  }
+
   /** Sound source for a pitch: nearest decoded sample of the current instrument, else the synth pluck. */
   function pickSource(midi) {
     const b = banks[A.instrument];
@@ -1899,7 +2018,7 @@ const AudioEngine = (() => {
       for (const s of b.loaded.values()) if (!best || Math.abs(s.midi - midi) < Math.abs(best.midi - midi)) best = s;
       // While a bank is still loading, don't stretch a far-away sample: fall back to the synth.
       if (Math.abs(best.midi - midi) <= 6 || b.manifest.files.every(f => b.loaded.has(f.midi) || Math.abs(f.midi - midi) > Math.abs(best.midi - midi)))
-        return { buffer: best.buffer, rate: Math.pow(2, (midi - best.midi) / 12) * (best.tune || 1), start: best.start, gain: best.gain, loop: best.loop, sampled: true };
+        return { buffer: best.buffer, rate: Math.pow(2, (midi - best.midi) / 12) * (best.tune || 1), start: best.start, gain: best.gain, loop: best.loop, swell: best.swell || 0, sampled: true };
     }
     const m = Math.round(midi);
     let buf = pluckCache.get(m);
@@ -1938,9 +2057,11 @@ const AudioEngine = (() => {
   function ensureRunning() { if (ctx.state !== 'running') ctx.resume(); }
 
   // ---- Voices ----------------------------------------------------------------
-  function makeVoice(midi, level, offset, fadeIn, bend) {
+  function makeVoice(midi, level, offset, fadeIn, bend, crisp) {
     const now = ctx.currentTime;
     const s = pickSource(midi);
+    // a bow change: skip the recording's slow swell, enter at half level with a short fade
+    if (crisp && s.swell) { offset = (offset || 0) + s.swell; fadeIn = Math.max(fadeIn || 0, 0.012); }
     const src = ctx.createBufferSource();
     src.buffer = s.buffer;
     src.playbackRate.value = s.rate * Math.pow(2, (bend || 0) / 12);
@@ -1977,20 +2098,21 @@ const AudioEngine = (() => {
 
   /**
    * Start a note now. voiceKey identifies the finger: re-striking the same
-   * finger replaces only that finger's previous voice, in voiceStealFadeMs,
-   * or over handoverMs when given (a slide landing: the glided note carries
-   * on under the new bow's attack, so the sound never dips).
+   * finger replaces only that finger's previous voice, in voiceStealFadeMs.
+   * opts (a slide landing): handoverMs, the glided note fades out over this
+   * under the new bow; crisp, the new bow skips the recording's slow swell
+   * (a bow change speaks at once).
    */
-  function noteOn(voiceKey, midi, velocity = 1, handoverMs) {
-    const now = ctx.currentTime;
+  function noteOn(voiceKey, midi, velocity = 1, opts) {
+    const now = ctx.currentTime, o = opts || {};
     const old = voices.get(voiceKey);
-    if (old) release(old, now, (handoverMs || A.voiceStealFadeMs) / 1000);
+    if (old) release(old, now, (o.handoverMs || A.voiceStealFadeMs) / 1000);
     if (voices.size >= A.maxVoices) { // steal the oldest voice
       let oldestKey = null, oldest = Infinity;
       for (const [k, v] of voices) if (v.startedAt < oldest) { oldest = v.startedAt; oldestKey = k; }
       if (oldestKey !== null) { release(voices.get(oldestKey), now, 0.03); voices.delete(oldestKey); }
     }
-    return track(voiceKey, makeVoice(midi, A.noteGain * velocity, 0, 0, 0));
+    return track(voiceKey, makeVoice(midi, A.noteGain * velocity, 0, 0, 0, o.crisp));
   }
 
   /** Finger lifted: sustained instruments (flute) stop with a short fade; plucked ones ring on. */
@@ -2025,8 +2147,8 @@ const AudioEngine = (() => {
   }
 
   /**
-   * Jaru: glide a ringing voice to a new pitch (linear in cents, like the
-   * hardware's ramp_cents), without a new pluck. newKey: hand the voice to
+   * Jaru: glide a ringing voice to a new pitch, without a new pluck (an
+   * exponential approach: 95% there after `seconds`). newKey: hand the voice to
    * another finger (thumb jaru: the new finger now owns the note).
    */
   function glide(voiceKey, newMidi, seconds, newKey) {
@@ -2036,11 +2158,10 @@ const AudioEngine = (() => {
     const ratio = Math.pow(2, (newMidi - v.midi) / 12);
     const bendF = Math.pow(2, v.bend / 12);
     const from = v.baseRate * bendF, to = v.baseRate * ratio * bendF;
-    const pr = v.src.playbackRate;
-    // Mid-glide (a fast run), hold the pitch where it is now and glide on from there.
-    if (pr.cancelAndHoldAtTime) pr.cancelAndHoldAtTime(now);
-    else { pr.cancelScheduledValues(now); pr.setValueAtTime(from, now); }
-    pr.exponentialRampToValueAtTime(to, now + Math.max(0.01, seconds));
+    // From wherever the pitch is now (mid-glide too), approach the new one: 95% there after `seconds`.
+    // Every pitch change of a sounding voice is a setTargetAtTime starting now, so none is ever cut
+    // mid-ramp (cancelAndHoldAtTime during a setTarget dropped the rate to 0 in Chrome: a gap).
+    v.src.playbackRate.setTargetAtTime(to, now, Math.max(0.003, seconds / 3));
     // The buffer now plays faster/slower: re-estimate when it ends.
     v.endsAt = now + (v.endsAt - now) * (from / to);
     v.baseRate *= ratio; v.midi = newMidi;
@@ -2050,6 +2171,21 @@ const AudioEngine = (() => {
       voices.delete(voiceKey);
       track(newKey, v);
     }
+    return true;
+  }
+
+  /**
+   * Continuous glide: move a sounding voice to a (fractional) pitch, smoothly
+   * (time constant tau seconds), with no new attack. Called on every move.
+   */
+  function setPitch(voiceKey, midi, tau) {
+    const v = voices.get(voiceKey);
+    if (!v || v.released) return false;
+    if (Math.abs(midi - v.midi) < 1e-4) return true;
+    const now = ctx.currentTime, from = v.baseRate;
+    v.baseRate *= Math.pow(2, (midi - v.midi) / 12); v.midi = midi;
+    v.src.playbackRate.setTargetAtTime(v.baseRate * Math.pow(2, v.bend / 12), now, Math.max(0.002, tau));   // from the current pitch (see glide)
+    if (isFinite(v.endsAt)) v.endsAt = now + (v.endsAt - now) * (from / v.baseRate);
     return true;
   }
 
@@ -2164,7 +2300,7 @@ const AudioEngine = (() => {
   }
 
   return {
-    init, prerender, ensureSamples, unlock, ensureRunning, noteOn, noteOff, isRinging, voiceMidi, shift, glide, setBend,
+    init, prerender, ensureSamples, unlock, ensureRunning, noteOn, noteOff, isRinging, voiceMidi, shift, glide, setPitch, setBend,
     tone, setCueVolume, droneStart, droneStop, droneVolume, setVolume, latencyInfo, envelopeOf, bufferFor: pickSource,
     get ctx() { return ctx; },
   };
@@ -3109,6 +3245,9 @@ const UI = (() => {
     { section: 'Playing' },
     { key: 'gestures.thumbJaru', label: 'Thumb = jaru key', type: 'check' },
     { key: 'gestures.jaruGlideMs', label: 'Jaru glide time', type: 'range', min: 60, max: 500, step: 10 },
+    { key: 'gestures.slidePitch', label: 'Between swaras, a slide', type: 'select', options: () => [['sustained', 'Glides continuously on violin & flute (fretless)'], ['all', 'Glides continuously on every instrument'], ['off', 'Steps from swara to swara']] },
+    { key: 'gestures.glideMagnet', label: 'Continuous glide: pull toward each swara', type: 'range', min: 0, max: 1, step: 0.1, show: v => (v === 0 ? 'none (pure fretless)' : `${Math.round(v * 100)}%`) },
+    { key: 'gestures.landPredict', label: 'New bow as the finger arrives (predict where it stops)', type: 'check' },
     { key: 'gestures.landNote', label: 'Where a slide comes to rest', type: 'select', options: () => [['sustained', 'New bow / breath (violin, flute)'], ['all', 'New note on every instrument'], ['off', 'Keep gliding']] },
     { key: 'gestures.slideNotes', label: 'Sliding a finger', type: 'select', options: () => [['auto', 'Run = each note, hold then slide = jaru'], ['pluck', 'Always pluck each note'], ['glide', 'Always glide (jaru)']] },
     { key: 'gestures.slideMap', label: 'A slide plays', type: 'select', options: () => [['zones', 'The swaras it passes (both halves)'], ['steps', 'Fixed steps sideways']] },
@@ -3359,7 +3498,7 @@ const UI = (() => {
 const App = (() => {
   const SETTINGS_KEY = 'jdg.settings.v1', SHAPE_KEY = 'jdg.shapes.v2', SEEN_KEY = 'jdg.seen.v1';
   const PERSISTED = ['audio.instrument', 'music.raga', 'music.tonic', 'music.missingSlot', 'audio.masterVolume', 'drone.enabled', 'drone.volume', 'drone.type', 'ui.water', 'ui.breathing', 'ui.breathsPerMin', 'ui.breathWords', 'ui.breathGlow', 'ui.hiRes',
-    'layout.handedness', 'gestures.octaveInput', 'gestures.octaveMode', 'gestures.thumbJaru', 'gestures.jaruGlideMs', 'gestures.slideNotes', 'gestures.landNote', 'gestures.jaruStepFactor', 'gestures.slideMap', 'gestures.gamakam',
+    'layout.handedness', 'gestures.octaveInput', 'gestures.octaveMode', 'gestures.thumbJaru', 'gestures.jaruGlideMs', 'gestures.slideNotes', 'gestures.landNote', 'gestures.slidePitch', 'gestures.glideMagnet', 'gestures.landPredict', 'gestures.jaruStepFactor', 'gestures.slideMap', 'gestures.gamakam',
     'feedback.haptics', 'feedback.fretHaptic', 'feedback.fretClickSound', 'feedback.halfCue', 'feedback.edgeTick', 'feedback.cueVolume', 'ui.mode', 'ui.showZones', 'ui.dim', 'ui.debug', 'logging.persist',
     'learn.song', 'learn.strictOctave', 'learn.tempo'];
   const isTouchDevice = (navigator.maxTouchPoints || 0) > 0 || 'ontouchstart' in window;
@@ -3426,7 +3565,10 @@ const App = (() => {
     if (dirCache.raga !== CONFIG.music.raga) dirCache = { raga: CONFIG.music.raga, d: Music.directionSlots(CONFIG.music.raga) };
     return dirCache.d;
   }
-  const entryOpts = e => Object.assign(gestOpts(e.half), {
+  // a fretless glide can be very slow (a swara a second): only a finger that is really still has stopped
+  const STILL = { landStillPx: 1.5, landQuickMs: 50, landRadiusPx: 4, landMs: 120 };
+  const entryOpts = e => Object.assign(gestOpts(e.half), contOn(e) ? STILL : {}, {
+    landAny: contOn(e),
     geom: e.geom, startSlot: e.startSlot, startRow: e.half, aro: dirSlots().up, avaro: dirSlots().down,
   });
 
@@ -3554,6 +3696,7 @@ const App = (() => {
           geom: geomNow(), startSlot: Music.SLOTS.indexOf(CONFIG.layout.halves[r.half][fi]),
           tLast: p.t, wallLast: performance.now(), nextZoneAt: 0,
         };
+        entry.hold = { s: entry.startSlot, stopped: true, dir: 0 };   // a fretless glide starts from the swara touched
         held.set(p.id, entry);
         if (jaruKey && thumbJaru(entry)) glided.push(entry);
         else if (immediate) { if (sound(entry)) sounded.push(entry); }
@@ -3603,6 +3746,7 @@ const App = (() => {
       const { tracker, events } = Gestures.update(e.tracker, p, entryOpts(e));
       e.tracker = tracker; e.tLast = p.t; e.wallLast = performance.now(); e.lx = p.x; e.ly = p.y;
       for (const ev of events) handleGesture(e, ev, p);
+      followPitch(e);
       // a toward-flick waits to see whether it becomes a climb; if the finger stops (no more moves), it was a flick
       if (tracker.state === 'pending') armPending(e);
       // no move events come while a finger rests: a timer sees a slide land
@@ -3656,15 +3800,84 @@ const App = (() => {
    * swaras passed on the way stay one gliding note. P M G R: P bowed, M G
    * glided, R bowed again.
    */
-  function landNote(e, p) {
-    if (!e.glided || !e.voiceKey || !landsAfresh() || e.midi == null) return;
-    AudioEngine.noteOn(e.voiceKey, e.midi, CONFIG.gestures.landVelocity, CONFIG.gestures.landHandoverMs);
-    for (const o of held.values()) if (o !== e && o.voiceKey === e.voiceKey) o.voiceKey = null;
+  function landNote(e, p, predicted) {
+    if (!e.voiceKey || e.midi == null) return;
+    const cont = contOn(e), G = CONFIG.gestures;
+    if (e.glided && landsAfresh()) {
+      AudioEngine.noteOn(e.voiceKey, e.midi, G.landVelocity, { handoverMs: G.landHandoverMs, crisp: true });
+      for (const o of held.values()) if (o !== e && o.voiceKey === e.voiceKey) o.voiceKey = null;
+      lastVoiceKey = e.voiceKey;
+      UI.ripple(p.x, p.y, e.label);
+      lastText = `slide landed -> ${e.label} (${e.finger}, new note${predicted ? ', predicted' : ''})`;
+      Log.log('land', { id: e.id, finger: e.finger, swara: e.label, octave: e.octave, half: e.half, predicted: !!predicted, x: Math.round(p.x), y: Math.round(p.y) });
+    } else if (cont) {
+      // the glide comes to rest: it settles exactly on the raga swara (no new note)
+      if (e.hold) { if (!predicted) { e.hold.stopped = true; e.hold.s = e.tracker.s; } return; }
+      AudioEngine.glide(e.voiceKey, e.midi, G.landSnapMs / 1000);
+      Log.log('settle', { id: e.id, finger: e.finger, swara: e.label, predicted: !!predicted });
+    } else return;
     e.glided = false;
-    lastVoiceKey = e.voiceKey;
-    UI.ripple(p.x, p.y, e.label);
-    lastText = `slide landed -> ${e.label} (${e.finger}, new note)`;
-    Log.log('land', { id: e.id, finger: e.finger, swara: e.label, octave: e.octave, half: e.half, x: Math.round(p.x), y: Math.round(p.y) });
+    if (cont) holdAt(e, predicted);
+  }
+
+  // ---- continuous (fretless) glide ------------------------------------------------
+  /** Does this finger's slide glide continuously (CONFIG.gestures.slidePitch)? */
+  function contOn(e) {
+    const G = CONFIG.gestures, m = G.slidePitch, inst = CONFIG.instruments[CONFIG.audio.instrument] || {};
+    return G.slideMap === 'zones' && !!e.geom && (m === 'all' || (m === 'sustained' && inst.envelope === 'sustained'));
+  }
+  /** The raga's swaras at their places on the field, for this finger's octave: [{k, semi}]. */
+  function anchorsOf(e) {
+    const key = CONFIG.music.raga + '|' + e.octave;
+    if (e.anchorKey !== key) {
+      const D = Gestures.DEFAULTS, out = [];
+      for (let k = D.zoneMin; k <= D.zoneMax; k++) { const semi = slotSemi(e, k); if (semi != null) out.push({ k, semi }); }
+      e.anchors = out; e.anchorKey = key;
+    }
+    return e.anchors;
+  }
+  /**
+   * Landed: the pitch stays exactly on the swara while the finger settles
+   * (after a predicted landing it is still finishing its approach) and until
+   * it moves off again.
+   */
+  function holdAt(e, predicted) {
+    const tr = e.tracker;
+    e.hold = { s: tr.s != null ? tr.s : e.startSlot, stopped: !predicted, dir: tr.dir || 0 };
+    e.corr = null;
+  }
+  /**
+   * Moving off a landed swara: the pitch starts from that swara (wherever on
+   * its place the finger rested) and the difference from the field fades out
+   * by the next swara's place, so there is no jump.
+   */
+  function releaseHold(e, s) {
+    e.corr = { s0: s, c: e.midi - baseMidi - Gestures.fieldPitch(s, anchorsOf(e), CONFIG.gestures.glideMagnet) };
+    e.hold = null;
+  }
+  function corrAt(e, s) {
+    const c = e.corr;
+    if (!c || !c.c) return 0;
+    const dir = Math.sign(s - c.s0);
+    if (!dir) return c.c;
+    let dist = Infinity;
+    for (const a of anchorsOf(e)) { const d = (a.k - c.s0) * dir; if (d > 0.05 && d < dist) dist = d; }
+    if (!isFinite(dist)) dist = 1;
+    return c.c * Math.max(0, 1 - Math.abs(s - c.s0) / dist);
+  }
+  /** On each move: the pitch follows the finger between swaras (no steps). */
+  function followPitch(e) {
+    if (!e.played || !e.voiceKey || !contOn(e)) return;
+    const tr = e.tracker, G = CONFIG.gestures;
+    if (tr.s == null || tr.state === 'pending') return;
+    if (e.hold) {
+      const h = e.hold, d = tr.s - h.s;
+      if (!h.stopped && h.dir && d * h.dir >= 0) { h.s = tr.s; return; }     // still finishing the approach
+      if (Math.abs(d) <= G.holdSlackSlots) return;
+      releaseHold(e, tr.s);
+    }
+    const semi = Gestures.fieldPitch(tr.s, anchorsOf(e), G.glideMagnet) + corrAt(e, tr.s);
+    AudioEngine.setPitch(e.voiceKey, baseMidi + semi, G.glideSmoothMs / 1000);
   }
   function zoneNote(e, ev, p) {
     if (!e.played) { clearTimeout(e.timer); if (sound(e)) afterSound(e, null); }
@@ -3705,7 +3918,7 @@ const App = (() => {
     } else if (ev.type === 'zone') {
       queueZone(e, ev, p);
     } else if (ev.type === 'land') {
-      queueAfter(e, () => landNote(e, p), 0);
+      queueAfter(e, () => landNote(e, p, !!ev.predicted), 0);
     } else if (ev.type === 'zone-skip') {
       // a swara the raga skips this way: it sounds only if the finger rests on it
       clearTimeout(e.dwellTimer);
@@ -3727,17 +3940,25 @@ const App = (() => {
     if (!e.voiceKey) return;   // another touch has taken this finger's string
     const G = CONFIG.gestures, inst = CONFIG.instruments[CONFIG.audio.instrument] || {};
     const art = Gestures.slideArticulation(stepMs, Object.assign({}, G, { sustained: inst.envelope === 'sustained' }));
+    const cont = contOn(e);
     if (info.land && landsAfresh()) art.mode = 'pluck';     // rested on a skipped swara: it is a landing, its own note
+    else if (cont) art.mode = info.land ? 'settle' : 'follow';
     let ok;
     if (art.mode === 'pluck') {
-      AudioEngine.noteOn(e.voiceKey, midi, info.land ? G.landVelocity : G.slidePluckVelocity, info.land ? G.landHandoverMs : undefined);
+      AudioEngine.noteOn(e.voiceKey, midi, info.land ? G.landVelocity : G.slidePluckVelocity, info.land ? { handoverMs: G.landHandoverMs, crisp: true } : undefined);
       for (const o of held.values()) if (o !== e && o.voiceKey === e.voiceKey) o.voiceKey = null;
       ok = true;
-    } else ok = AudioEngine.glide(e.voiceKey, midi, art.glideMs / 1000);
+    } else if (art.mode === 'follow') {
+      // fretless: the pitch is already following the finger (followPitch); this swara only ticks, shows and counts
+      if (e.hold) releaseHold(e, e.tracker.s != null ? e.tracker.s : info.slot);
+      ok = true;
+    } else if (art.mode === 'settle') ok = AudioEngine.glide(e.voiceKey, midi, G.landSnapMs / 1000);
+    else ok = AudioEngine.glide(e.voiceKey, midi, art.glideMs / 1000);
     if (!ok) return;
-    e.glided = art.mode === 'glide';
+    e.glided = art.mode === 'glide' || art.mode === 'follow';
+    if (cont && info.land) holdAt(e, false);
     lastVoiceKey = e.voiceKey;
-    const gesture = art.mode === 'pluck' ? 'slide-note' : 'slide-jaru';
+    const gesture = art.mode === 'pluck' ? 'slide-note' : art.mode === 'follow' ? 'slide-glide' : 'slide-jaru';
     const where = info.slot != null ? `slot ${info.slot}${info.why && info.why !== 'pass' ? ', ' + info.why : ''}` : `${info.steps > 0 ? '+' : ''}${info.steps}`;
     UI.ripple(p.x, p.y, (art.mode === 'pluck' ? '' : '⌒') + e.label);
     lastText = `${art.mode === 'pluck' ? 'slide note' : 'slide jaru'} -> ${e.label} (${e.finger}, ${where}, ${isFinite(stepMs) ? Math.round(stepMs) + 'ms' : 'slow'})`;

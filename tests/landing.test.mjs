@@ -46,17 +46,17 @@ test('P M G R: the swaras passed glide on; resting on Ri lands there, once', () 
 });
 
 test('no movement events while resting: resolve() sees the landing', () => {
-  const o = opts('shankarabharanam', 4, 'upper');
+  const o = opts('shankarabharanam', 4, 'upper', { landPredict: false });
   const r = run(o, at('upper', 0), [at('lower', 3), at('lower', 1)]);
   assert.deepEqual(plain(seq(r.log)), [3, 2, 1]);
-  assert.deepEqual(plain(Gestures.resolve(r.tr, r.t + 35, o).events), []);          // not yet: maybe just a late frame
-  const ev = Gestures.resolve(r.tr, r.t + 50, o).events;                             // no moves for 45 ms: landed
+  assert.deepEqual(plain(Gestures.resolve(r.tr, r.t + 50, o).events), []);          // not yet: maybe just late frames
+  const ev = Gestures.resolve(r.tr, r.t + 65, o).events;                             // no moves for 60 ms: landed
   assert.deepEqual(plain(ev.map(e => [e.type, e.slot])), [['land', 1]]);
 });
 
-test('a turn is not a landing: P D P with the finger slowing, reversing and speeding up again', () => {
+test('waiting for the stop (prediction off): a turn is not a landing (P D P: slowing, reversing, speeding up)', () => {
   // along the top row: Pa (200) onto Da (260), braking at 0.05 px/ms^2 to turn at 262, sampled every 8 ms
-  const o = opts('shankarabharanam', 4, 'upper');
+  const o = opts('shankarabharanam', 4, 'upper', { landPredict: false });
   let tr = Gestures.start({ id: 'f', x: 200, y: 100, t: 0 });
   const evs = [], a = 0.05, v = 1.2, xTurn = 200 + v * 40 + v * v / (2 * a);
   const tTurn = 40 + v / a;               // cruise 40 ms then brake
@@ -70,8 +70,8 @@ test('a turn is not a landing: P D P with the finger slowing, reversing and spee
   assert.deepEqual(plain(seq(evs)), [5, 4]);
 });
 
-test('a quick turn (P D P M G) is not a landing; the end is', () => {
-  const o = opts('shankarabharanam', 4, 'upper');
+test('waiting for the stop (prediction off): a quick turn (P D P M G) is not a landing; the end is', () => {
+  const o = opts('shankarabharanam', 4, 'upper', { landPredict: false });
   const r = run(o, at('upper', 0), [{ x: XS[1], y: 100, pause: 30 }, at('upper', 0), at('lower', 3), { x: XS[2], y: 300, pause: 120 }]);
   assert.deepEqual(plain(seq(r.log)), [5, 4, 3, 2, 'land']);
 });
@@ -135,4 +135,92 @@ test('lesson fingering with the strip: S N. D. P. and S\' R\' G\' M\'', () => {
   const nk = Songs.compile(Songs.BUILT_IN.find(s => s.id === 'ninnukori-mohanam'), Music.RAGAS);
   const lowDa = nk.sections[0].lines[1].notes[7];
   assert.equal(Songs.direction(lowDa, 'left'), 'top · middle finger · left thumb low');
+});
+
+// A reaching movement: minimum-jerk from a to b over T ms (smooth start, smooth stop), sampled every dt ms.
+function reach(o, a, b, T, dt, t0 = 0, tr = null) {
+  tr = tr || Gestures.start({ id: 'f', x: a.x, y: a.y, t: t0 });
+  const evs = [];
+  for (let t = dt; t <= T + 1e-9; t += dt) {
+    const u = t / T, e = 10 * u ** 3 - 15 * u ** 4 + 6 * u ** 5;
+    const r = Gestures.update(tr, { id: 'f', x: a.x + (b.x - a.x) * e, y: a.y + (b.y - a.y) * e, t: t0 + t }, o);
+    tr = r.tracker; evs.push(...r.events.map(ev => Object.assign({ t: t0 + t }, ev)));
+  }
+  return { evs, tr };
+}
+
+test('predicted landing: a swish S N. D. P. that brakes onto Pa bows Pa before the finger stops', () => {
+  for (const dt of [8, 16]) for (const T of [250, 400, 600]) {
+    const o = opts('shankarabharanam', 0, 'lower');
+    const r = reach(o, at('lower', 0), { x: XS[0] - 180, y: 300 }, T, dt);     // three places left of Sa: lower Ni, Da, Pa
+    assert.deepEqual(plain(seq(r.evs)), [-1, -2, -3, 'land'], `T=${T} dt=${dt}`);
+    const land = r.evs.find(e => e.type === 'land');
+    assert.ok(land.predicted && land.slot === -3);
+    assert.ok(land.t < T - 0.1 * T, `bowed ${T - land.t} ms before the stop (T=${T} dt=${dt})`);
+  }
+});
+
+test('predicted landing: the swaras passed on the way (moving steadily, or turning a corner) are not landings', () => {
+  // constant speed through a corner (P down to M, then along to R): only the end lands, on the stop
+  const o = opts('shankarabharanam', 4, 'upper');
+  const r = run(o, at('upper', 0), [at('lower', 3), at('lower', 1)]);
+  assert.deepEqual(plain(seq(r.log)), [3, 2, 1]);
+});
+
+test('predicted landing at a turn: braking to reverse looks like a stop, so the turn gets its own bow', () => {
+  const o = opts('shankarabharanam', 4, 'upper');
+  const a = reach(o, at('upper', 0), at('upper', 1), 200, 8);
+  const b = reach(o, at('upper', 1), at('upper', 0), 200, 8, 200, a.tr);
+  assert.deepEqual(plain(seq(a.evs)), [5, 'land']);
+  assert.deepEqual(plain(seq(b.evs)), [4, 'land']);
+});
+
+test('fretless glide: the pitch moves with no step between swaras and sits on each swara at its place', () => {
+  // Shankarabharanam Sa..Pa at places 0..4, Mohanam-like gap: no anchor at 3
+  const A = [{ k: 0, semi: 0 }, { k: 1, semi: 2 }, { k: 2, semi: 4 }, { k: 4, semi: 7 }];
+  for (const m of [0, 0.6, 1]) {
+    let prev = Gestures.fieldPitch(0, A, m), maxStep = 0;
+    for (let s = 0.01; s <= 4; s += 0.01) { const p = Gestures.fieldPitch(s, A, m); assert.ok(p >= prev - 1e-9, 'rises with s'); maxStep = Math.max(maxStep, p - prev); prev = p; }
+    assert.ok(maxStep < 0.12, `no jump (magnet ${m}): largest step ${maxStep.toFixed(3)} st per 0.01 of a place`);
+    for (const a of A) assert.ok(Math.abs(Gestures.fieldPitch(a.k, A, m) - a.semi) < 1e-9);
+  }
+  // fretless: straight line; magnet: lingers near the swara
+  assert.ok(Math.abs(Gestures.fieldPitch(0.5, A, 0) - 1) < 1e-9);
+  assert.ok(Math.abs(Gestures.fieldPitch(0.1, A, 0.6) - 0) < 0.15);
+  assert.ok(Math.abs(Gestures.fieldPitch(0.1, A, 0) - 0.2) < 1e-9);
+  // past the ends: the end swara
+  assert.equal(Gestures.fieldPitch(-2, A, 0.6), 0);
+  assert.equal(Gestures.fieldPitch(9, A, 0.6), 7);
+});
+
+test('fretless glide: any move then a stop lands (the pitch settles on a swara), even within one place', () => {
+  const o = opts('shankarabharanam', 1, 'lower', { landAny: true, landPredict: false });
+  const r = run(o, at('lower', 1), [{ x: XS[1] + 20, y: 300, pause: 120 }]);     // a third of the way toward Ga, then rest
+  assert.deepEqual(plain(seq(r.log)), ['land']);
+  assert.equal(r.log.find(e => e.type === 'land').slot, 1);
+});
+
+test('a landing on a swara the raga skips this way makes it sound there (Malahari Ri -> rest on Ga)', () => {
+  const o = opts('malahari', 1, 'lower', { landAny: true });
+  const r = run(o, at('lower', 1), [{ x: XS[2], y: 300, pause: 120 }]);
+  assert.deepEqual(plain(r.log.filter(e => e.type === 'zone' || e.type === 'land').map(e => [e.type, e.slot, e.why || null, !!e.land])), [['zone', 2, 'dwell', true]]);
+});
+
+test('predicted landing: a sharp corner (P down to M, back along to R in one smooth stroke) is not a stop', () => {
+  const pts = [[200, 100], [380, 300], [320, 300], [260, 300]];
+  const segs = []; let L = 0;
+  for (let i = 1; i < pts.length; i++) { const d = Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); segs.push([L, d, pts[i - 1], pts[i]]); L += d; }
+  for (const dt of [8, 16]) for (const T of [400, 510, 700]) {
+    const o = opts('shankarabharanam', 4, 'upper', { landAny: true });
+    let tr = Gestures.start({ id: 'f', x: 200, y: 100, t: 0 });
+    const evs = [];
+    for (let t = dt; t <= T; t += dt) {
+      const u = t / T, at2 = (10 * u ** 3 - 15 * u ** 4 + 6 * u ** 5) * L;
+      const sg = segs.find(q => at2 <= q[0] + q[1] + 1e-9) || segs[segs.length - 1], f = (at2 - sg[0]) / sg[1];
+      const r = Gestures.update(tr, { id: 'f', x: sg[2][0] + (sg[3][0] - sg[2][0]) * f, y: sg[2][1] + (sg[3][1] - sg[2][1]) * f, t }, o);
+      tr = r.tracker; evs.push(...r.events);
+    }
+    const lands = evs.filter(e => e.type === 'land' && e.predicted);
+    assert.deepEqual(plain(lands.map(e => e.slot)), [1], `dt=${dt} T=${T}`);
+  }
 });
