@@ -759,6 +759,14 @@ The numbered steps sit beside it, and the layout is sized for iPhone landscape (
   exact with *Octave must match*).
 - **Flick replacement:** an octave flick replaces the note it shifts. When that note has
   already counted, the flick is not checked again, so a flick never skips a note.
+- **Borrowed raga:** `Learn.start` switches to the song's raga and keeps the player's own in
+  `learn.returnRaga` (persisted). `Learn.stop` calls `app.returnRaga()`, and `boot()` restores
+  it if the app was closed mid-lesson. Choosing a raga yourself clears it. Without this a
+  Malahari lesson left the app in Malahari, where the Ni finger plays Sa', which looked like
+  a mis-mapped Ni.
+- **Raga tag:** `#ragaTag` (aria-live) shows the raga and the swaras it leaves out (and what
+  those fingers play under `music.missingSlot`) for 3.5 s at the start of play, after
+  calibration and on a raga change, but not during a lesson.
 - **Listen:** plays the line on its own voice at `learn.tempo` counts per minute, dropping a
   ripple on each note's finger zone. Timers are fine here: this is playback, not the touch
   path.

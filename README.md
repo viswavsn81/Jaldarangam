@@ -152,6 +152,11 @@ Gear → **Learn a song** → pick a song → **Start lesson**.
   the ring orange and the lesson waits.
 - Buttons on the edge away from the octave strip (the right, for a right hand): ✕ end, ◀ ▶ previous / next line, ♪ listen to the line (it ripples the
   water where each finger goes), ? play the next note.
+- A lesson plays in the song's raga. When it ends (or on the next launch, if the app was
+  closed mid-lesson) the raga you had before comes back.
+- When you start playing, after calibration and when the raga changes, a label shows the raga
+  for a few seconds and any swaras it leaves out, for example *Malahari · no Ni: the Ni
+  finger plays Sa'*.
 - Fingers: bottom half Sa Ri Ga Ma, top half Pa Da Ni Sa', index → little. Upper Sa is the
   top little finger. Other upper notes are the same finger with the thumb on the strip's upper
   part; lower notes (such as lower Da) with the thumb on its lower part.

@@ -90,6 +90,12 @@ body.dim #divider { display: none; }
   pointer-events: none; padding: 0 10%;
 }
 #calib.top { bottom: auto; top: 10%; }
+#ragaTag {
+  position: fixed; z-index: 8; left: 12%; right: 12%; top: calc(env(safe-area-inset-top, 0px) + 12px);
+  text-align: center; color: var(--fg-dim); font-size: 14px; font-weight: 300;
+  pointer-events: none; opacity: 0; transition: opacity 0.8s;
+}
+#ragaTag.on { opacity: 0.9; }
 #calib[hidden] { display: none; }
 #calib .count { display: block; font-size: 13px; margin-top: 6px; opacity: 0.7; }
 
@@ -194,6 +200,7 @@ body.strip-right #lessonCtl { top: calc(max(8px, env(safe-area-inset-top)) + 46p
 </div>
 
 <div id="calib" hidden><span id="calibText"></span><span class="count" id="calibCount"></span></div>
+<div id="ragaTag" aria-live="polite"></div>
 <div id="debug" hidden></div>
 
 <button id="gear" aria-label="Settings">&#9881;</button>
@@ -459,6 +466,7 @@ const CONFIG = {
     song: 'sri-gananatha',  // last song chosen
     strictOctave: false,    // a note in the wrong octave still counts (the direction still says which flick)
     tempo: 70,              // Listen: counts (aksharas) per minute
+    returnRaga: null,       // a lesson borrows its song's raga; this is the one to hand back when it ends
   },
   logging: { persist: false, maxEvents: 50000, maxPersisted: 15000 },
   // Desktop / no-touch default hand (CSS px, relative to the finger centroid).
@@ -2920,7 +2928,13 @@ const Learn = (() => {
     stopListen();
     song = findSong(id || CONFIG.learn.song);
     CONFIG.learn.song = song.id;
-    if (CONFIG.music.raga !== song.raga && Music.RAGAS[song.raga]) app.setRaga(song.raga);
+    if (CONFIG.music.raga !== song.raga && Music.RAGAS[song.raga]) {
+      // borrow the song's raga; it goes back when the lesson ends (Sri Gananatha's Malahari has no Ni)
+      const back = CONFIG.learn.returnRaga || CONFIG.music.raga;
+      app.setRaga(song.raga, true);
+      CONFIG.learn.returnRaga = back;
+      app.saveSettings();
+    }
     comp = Songs.compile(song, Music.RAGAS);
     pos = 0; lineKey = ''; active = true; doneAt = 0;
     $('lesson').hidden = false; $('lessonCtl').hidden = false;
@@ -2930,6 +2944,7 @@ const Learn = (() => {
     stopListen();
     active = false;
     $('lesson').hidden = true; $('lessonCtl').hidden = true;
+    app.returnRaga();
   }
 
   function lineStart(si, li) { return comp.flat.findIndex(f => f.si === si && f.li === li); }
@@ -3344,6 +3359,16 @@ const UI = (() => {
 
   function recordLatency(ms) { lat.last = ms; lat.samples.push(ms); if (lat.samples.length > 40) lat.samples.shift(); }
 
+  /** A short note at the top of the screen that fades after a few seconds (the raga in use). */
+  let tagTimer = 0;
+  function showTag(text) {
+    const el = $('ragaTag');
+    el.textContent = text;
+    el.classList.add('on');
+    clearTimeout(tagTimer);
+    tagTimer = setTimeout(() => el.classList.remove('on'), 3500);
+  }
+
   /** Calibration prompt. where: 'top' | 'bottom' (shown away from the hand). */
   function showCalib(text, count, where) {
     const c = $('calib');
@@ -3489,7 +3514,7 @@ const UI = (() => {
     requestAnimationFrame(frame);
   }
 
-  return { init, ripple, recordLatency, showCalib, setCalibHalf, applyDisplay, syncMenu, refreshStats, setInstrumentStatus, setLoadStatus: s => { $('loadStatus').textContent = s; } };
+  return { init, ripple, recordLatency, showCalib, showTag, setCalibHalf, applyDisplay, syncMenu, refreshStats, setInstrumentStatus, setLoadStatus: s => { $('loadStatus').textContent = s; } };
 })();
 
 /* =====================================================================
@@ -3500,7 +3525,7 @@ const App = (() => {
   const PERSISTED = ['audio.instrument', 'music.raga', 'music.tonic', 'music.missingSlot', 'audio.masterVolume', 'drone.enabled', 'drone.volume', 'drone.type', 'ui.water', 'ui.breathing', 'ui.breathsPerMin', 'ui.breathWords', 'ui.breathGlow', 'ui.hiRes',
     'layout.handedness', 'gestures.octaveInput', 'gestures.octaveMode', 'gestures.thumbJaru', 'gestures.jaruGlideMs', 'gestures.slideNotes', 'gestures.landNote', 'gestures.slidePitch', 'gestures.glideMagnet', 'gestures.landPredict', 'gestures.jaruStepFactor', 'gestures.slideMap', 'gestures.gamakam',
     'feedback.haptics', 'feedback.fretHaptic', 'feedback.fretClickSound', 'feedback.halfCue', 'feedback.edgeTick', 'feedback.cueVolume', 'ui.mode', 'ui.showZones', 'ui.dim', 'ui.debug', 'logging.persist',
-    'learn.song', 'learn.strictOctave', 'learn.tempo'];
+    'learn.song', 'learn.strictOctave', 'learn.tempo', 'learn.returnRaga'];
   const isTouchDevice = (navigator.maxTouchPoints || 0) > 0 || 'ontouchstart' in window;
 
   let phase = 'begin';               // 'begin' | 'calibrate' | 'play'
@@ -4130,6 +4155,7 @@ const App = (() => {
       UI.setCalibHalf(null);
       Feedback.calibOk();
       UI.showCalib('', '');
+      showRaga();
       Log.log('calibration-ok', {});
     },
   };
@@ -4190,11 +4216,34 @@ const App = (() => {
     clearTimeout(learnOff);
     learnOff = setTimeout(() => AudioEngine.noteOff('learn'), ms);
   }
-  function setRaga(key) {
+  /** byLesson: a lesson borrowing its song's raga (any other change is the player's choice, and stays). */
+  function setRaga(key, byLesson) {
     CONFIG.music.raga = key;
     UI.syncMenu();
-    applySetting('music.raga');
+    applySetting('music.raga', byLesson);
   }
+  /** A lesson has ended (or the app was closed during one): hand back the raga it borrowed. */
+  function returnRaga() {
+    const back = CONFIG.learn.returnRaga;
+    CONFIG.learn.returnRaga = null;
+    if (back && Music.RAGAS[back] && back !== CONFIG.music.raga) setRaga(back, true);
+    else saveSettings();
+  }
+  /**
+   * "Malahari · no Ni: the Ni finger plays Sa'". The raga in use, and the
+   * fingers whose swara it leaves out (they play the next swara up, or are
+   * silent), so a missing Ni never looks like a wrong finger.
+   */
+  function ragaText() {
+    const raga = CONFIG.music.raga, R = Music.RAGAS[raga];
+    const slots = [...CONFIG.layout.halves.lower, ...CONFIG.layout.halves.upper];
+    const gone = slots.filter(sl => !Music.resolveSlot(raga, sl, 'disable'));
+    if (!gone.length) return R.name;
+    const silent = CONFIG.music.missingSlot !== 'repeat';
+    const plays = gone.map(sl => { const r = Music.resolveSlot(raga, sl, 'repeat'); return r ? r.swara : 'nothing'; });
+    return `${R.name} · no ${gone.join(', ')}: ${gone.length > 1 ? 'those fingers' : 'the ' + gone[0] + ' finger'} ${silent ? (gone.length > 1 ? 'are' : 'is') + ' silent' : 'play' + (gone.length > 1 ? '' : 's') + ' ' + plays.join(', ')}`;
+  }
+  function showRaga() { if (phase === 'play' && !Learn.active) UI.showTag(ragaText()); }
 
   // ---- settings ---------------------------------------------------------------
   const SETTINGS_VERSION = 3;   // 3: thumb jaru default changed to off
@@ -4210,7 +4259,9 @@ const App = (() => {
     for (const k of PERSISTED) if (k in o && getPath(k) !== undefined) setPath(k, o[k]);
     if (!CONFIG.instruments[CONFIG.audio.instrument]) CONFIG.audio.instrument = 'mandolin';
   }
-  function applySetting(key) {
+  function applySetting(key, byLesson) {
+    if (key === 'music.raga' && !byLesson) CONFIG.learn.returnRaga = null;   // the player chose this raga: it stays
+    if (key === 'music.raga' || key === 'music.missingSlot') setTimeout(showRaga, 0);
     if (key.startsWith('music.') || key === 'audio.instrument') {
       recompute();
       if (key !== 'audio.instrument' && CONFIG.drone.enabled && phase !== 'begin') AudioEngine.droneStart(baseMidi);
@@ -4251,6 +4302,7 @@ const App = (() => {
     if (shapes) { rebuildModel(); phase = 'play'; }
     else if (isTouchDevice) Calib.begin();
     else { shapes = { lower: CONFIG.defaultShape, upper: CONFIG.defaultShape }; rebuildModel(); phase = 'play'; }
+    showRaga();
   }
 
   function recalibrate() {
@@ -4283,6 +4335,7 @@ const App = (() => {
 
   function boot() {
     loadSettings();
+    if (CONFIG.learn.returnRaga) { const back = CONFIG.learn.returnRaga; CONFIG.learn.returnRaga = null; if (Music.RAGAS[back]) CONFIG.music.raga = back; saveSettings(); }   // closed during a lesson
     Log.init();
     AudioEngine.init();
     UI.init(App);
@@ -4326,7 +4379,7 @@ const App = (() => {
 
   function state() { return { phase, model, shapes, held, unknown: unknownCount, last: lastText, thumbDown: thumbDown(), calibStage: Calib.stage, octStrip: octStrip(), octave: octaveNow() }; }
 
-  return { boot, applySetting, recalibrate, fullscreen, exportLog, clearData, playArohanam, state, playNote, setRaga, saveSettings };
+  return { boot, applySetting, recalibrate, fullscreen, exportLog, clearData, playArohanam, state, playNote, setRaga, returnRaga, saveSettings };
 })();
 
 App.boot();
