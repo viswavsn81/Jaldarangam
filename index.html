@@ -442,6 +442,18 @@ const CONFIG = {
     attackFrac: 0.15,       // a note reaches half its level within this fraction of the shortest note
     releaseFrac: 0.3,       // a lifted violin / flute note fades within this fraction
     glideFrac: 0.5,         // a slide glides from swara to swara within this fraction
+    // Bowing (violin; tonguing on the flute). The start of a recording is the bow (breath) starting;
+    // its steady middle is the bow already moving. Tip and frog notes start in that middle, at full
+    // voice, with a bow-change articulation, so quick and repeated notes (janta) each speak at once.
+    bowing: 'auto',         // 'auto': tip for quick notes, whole bow otherwise | 'tip' | 'whole' | 'frog'
+                            //   | 'touch': fingertip = tip, flat finger = frog (if the screen reports touch size)
+    autoTipNotes: 2,        // auto: a note within this many shortest-notes of the previous one is a tip note
+    tipLevel: 1,            // tip: lighter and thinner in tone (less body), at full voice
+    frogLevel: 0.9,         // frog: heavier and thicker (more body and grit), with a bite
+    frogAccent: 1.6,        // ... peak of the bite (x level), settling in frogAccentMs
+    frogAccentMs: 30,
+    frogScratch: 0.3,       // ... bow-hair noise at the bite (x level)
+    touchFrog: 1.25, touchTip: 0.85,   // 'touch': contact size / calibrated finger size above / below this
     maxVoices: 24,
     keepAlive: true,        // near-silent loop so the output never idles to sleep
     limiter: { threshold: -10, knee: 6, ratio: 12, attack: 0.002, release: 0.15 },
@@ -2014,6 +2026,7 @@ const AudioEngine = (() => {
             const buffer = await decode(ar);
             b.loaded.set(f.midi, { midi: f.midi, buffer, start: f.start || 0, gain: f.gain || 1,
               swell: b.envelope === 'sustained' ? swellOf(buffer, f.start || 0) : 0,
+              full: b.envelope === 'sustained' ? swellOf(buffer, f.start || 0, 0.85) : 0,
               tune: Math.pow(2, -(f.cents || 0) / 1200),                     // correct the player's intonation
               loop: f.loopEnd > f.loopStart ? [f.loopStart, f.loopEnd] : null });
           })().catch(e => console.warn('Sample failed:', f.file, e)));
@@ -2028,19 +2041,20 @@ const AudioEngine = (() => {
   }
 
   /**
-   * A bowed or blown recording starts with a swell (the violin's take 30-200
-   * ms to reach half their sustained level). -> seconds from the start to that
-   * half level, so a bow change can start there and speak at once.
+   * A bowed or blown recording starts with a swell (the violin's take 5-270
+   * ms to reach half their sustained level, and 150-300 ms to reach full).
+   * -> seconds from the start to that half level (frac 0.5), so a bow change
+   * can start there and speak at once; frac 0.85 gives where it is at full voice.
    */
-  function swellOf(buffer, start) {
+  function swellOf(buffer, start, frac = 0.5) {
     const d = buffer.getChannelData(0), sr = buffer.sampleRate, win = Math.round(sr * 0.005);
     const i0 = Math.round(start * sr), rms = i => { let a = 0; for (let k = i; k < i + win && k < d.length; k++) a += d[k] * d[k]; return Math.sqrt(a / win); };
     const ref = [];
     for (let i = i0 + Math.round(sr * 0.35); i < Math.min(d.length - win, i0 + sr); i += win) ref.push(rms(i));
     if (ref.length < 4) return 0;
     ref.sort((x, y) => x - y);
-    const half = 0.5 * ref[ref.length >> 1];
-    for (let i = i0; i < i0 + sr * 0.3 && i < d.length - win; i += win) if (rms(i) >= half) return (i - i0) / sr;
+    const half = frac * ref[ref.length >> 1];
+    for (let i = i0; i < i0 + sr * 0.6 && i < d.length - win; i += win) if (rms(i) >= half) return (i - i0) / sr;
     return 0;
   }
 
@@ -2052,7 +2066,7 @@ const AudioEngine = (() => {
       for (const s of b.loaded.values()) if (!best || Math.abs(s.midi - midi) < Math.abs(best.midi - midi)) best = s;
       // While a bank is still loading, don't stretch a far-away sample: fall back to the synth.
       if (Math.abs(best.midi - midi) <= 6 || b.manifest.files.every(f => b.loaded.has(f.midi) || Math.abs(f.midi - midi) > Math.abs(best.midi - midi)))
-        return { buffer: best.buffer, rate: Math.pow(2, (midi - best.midi) / 12) * (best.tune || 1), start: best.start, gain: best.gain, loop: best.loop, swell: best.swell || 0, sampled: true };
+        return { buffer: best.buffer, rate: Math.pow(2, (midi - best.midi) / 12) * (best.tune || 1), start: best.start, gain: best.gain, loop: best.loop, swell: best.swell || 0, full: best.full || 0, sampled: true };
     }
     const m = Math.round(midi);
     let buf = pluckCache.get(m);
@@ -2095,28 +2109,68 @@ const AudioEngine = (() => {
   function noteMs() { return 60000 / (Math.max(20, A.tempo || 90) * Math.max(1, A.notesPerBeat || 1)); }
   /** Seconds a new note may take to reach half its level: crisp (a bow change) at once, else a fraction of the shortest note. */
   function attackLimit(crisp) { return crisp ? 0 : Math.max(0.01, A.attackFrac * noteMs() / 1000); }
-  function makeVoice(midi, level, offset, fadeIn, bend, crisp) {
+  /**
+   * Where in a sustained recording a tip / frog note starts: its steady middle (the bow already
+   * moving), at a slightly different place each time so repeated notes are not identical copies.
+   */
+  function steadyAt(s) {
+    const dur = s.buffer.duration - s.start;
+    const lo = s.loop ? Math.max(s.full, s.loop[0] - s.start) : s.full;
+    const span = s.loop ? Math.min(0.4, 0.5 * (s.loop[1] - s.loop[0])) : Math.max(0, Math.min(0.25, dur - 1.2 - lo));
+    return Math.min(lo + Math.random() * span, Math.max(0, dur - 0.3));
+  }
+  let noiseBuf = null;
+  /** The bite of a heavy (frog) bow stroke: a short burst of bow-hair noise. */
+  function scratch(level, now) {
+    if (!noiseBuf) {
+      noiseBuf = ctx.createBuffer(1, Math.round(ctx.sampleRate * 0.12), ctx.sampleRate);
+      const d = noiseBuf.getChannelData(0), r = rng32(7);
+      for (let i = 0; i < d.length; i++) d[i] = r() * 2 - 1;
+    }
+    const n = ctx.createBufferSource(), bp = ctx.createBiquadFilter(), g = ctx.createGain();
+    n.buffer = noiseBuf; bp.type = 'bandpass'; bp.frequency.value = 2400; bp.Q.value = 1.1;
+    g.gain.setValueAtTime(0, now); g.gain.linearRampToValueAtTime(level, now + 0.002); g.gain.setTargetAtTime(0, now + 0.004, 0.012);
+    n.connect(bp); bp.connect(g); g.connect(voiceBus);
+    n.onended = () => { try { g.disconnect(); } catch (e) {} };
+    n.start(now); n.stop(now + 0.1);
+  }
+  function makeVoice(midi, level, offset, fadeIn, bend, crisp, bow) {
     const now = ctx.currentTime;
     const s = pickSource(midi);
+    const bowed = (bow === 'tip' || bow === 'frog') && s.swell != null && s.full > 0 && offset == null;
+    if (bowed) offset = steadyAt(s);   // the bow is already moving: full voice at once
     // A bowed / blown recording swells in (up to 270 ms to half level): skip what the tempo has no
     // room for, so the note speaks in time. A bow change (crisp) skips it all. Short fade from the skip point.
-    const skip = s.swell && offset == null ? s.swell - attackLimit(crisp) : 0;
+    const skip = !bowed && s.swell && offset == null ? s.swell - attackLimit(crisp) : 0;
     if (skip > 0.002) { offset = skip; fadeIn = Math.max(fadeIn || 0, 0.012); }
     const src = ctx.createBufferSource();
     src.buffer = s.buffer;
     src.playbackRate.value = s.rate * Math.pow(2, (bend || 0) / 12);
     const gain = ctx.createGain();
-    const lvl = level * s.gain;
-    if (fadeIn > 0) { gain.gain.setValueAtTime(0, now); gain.gain.linearRampToValueAtTime(lvl, now + fadeIn); }
+    let lvl = level * s.gain;
+    let head = src;
+    const eq = (type, f, g, q) => { const b = ctx.createBiquadFilter(); b.type = type; b.frequency.value = f; b.gain.value = g; if (q) b.Q.value = q; head.connect(b); head = b; };
+    if (bowed && bow === 'tip') {
+      // tip: little bow weight, a lighter, thinner tone; the bow change is a quick dip and rise
+      lvl *= A.tipLevel;
+      eq('lowshelf', 300, -3); eq('highshelf', 4500, -2);
+      gain.gain.setValueAtTime(0, now); gain.gain.linearRampToValueAtTime(0.35 * lvl, now + 0.004); gain.gain.setTargetAtTime(lvl, now + 0.004, 0.007);
+    } else if (bowed) {
+      // frog: the bow's weight digs in: a bite (accent and hair noise) settling to a thicker tone
+      lvl *= A.frogLevel;
+      eq('peaking', 250, 3, 1); eq('highshelf', 3000, 2);
+      gain.gain.setValueAtTime(0, now); gain.gain.linearRampToValueAtTime(A.frogAccent * lvl, now + 0.003); gain.gain.setTargetAtTime(lvl, now + 0.003, A.frogAccentMs / 3000);
+      scratch(A.frogScratch * lvl, now);
+    } else if (fadeIn > 0) { gain.gain.setValueAtTime(0, now); gain.gain.linearRampToValueAtTime(lvl, now + fadeIn); }
     else gain.gain.value = lvl;
-    src.connect(gain); gain.connect(voiceBus);
+    head.connect(gain); gain.connect(voiceBus);
     // Bowed / blown samples with a baked loop sustain for as long as the finger is held.
     if (s.loop) { src.loop = true; src.loopStart = s.loop[0]; src.loopEnd = s.loop[1]; }
     let at = s.start + Math.max(0, offset || 0);
     if (s.loop && at > s.loop[1]) at = s.loop[0] + (at - s.loop[0]) % (s.loop[1] - s.loop[0]);   // octave shift of a long-held note
     if (at > 0) src.start(0, Math.min(at, s.buffer.duration - 0.01)); else src.start(0);
     return {
-      src, gain, startedAt: now, midi, baseRate: s.rate, bend: bend || 0, level, released: false,
+      src, gain, startedAt: now, midi, baseRate: s.rate, bend: bend || 0, level, released: false, bow: bowed ? bow : 'whole',
       sustained: envelopeOf(A.instrument) === 'sustained', inst: A.instrument,
       endsAt: s.loop ? Infinity : now + (s.buffer.duration - at) / (s.rate || 1),
     };
@@ -2141,10 +2195,22 @@ const AudioEngine = (() => {
    * finger replaces only that finger's previous voice, in voiceStealFadeMs.
    * opts (a slide landing): handoverMs, the glided note fades out over this
    * under the new bow; crisp, the new bow skips the recording's slow swell
-   * (a bow change speaks at once).
+   * (a bow change speaks at once); weight, the touch's contact size / the
+   * calibrated finger size (null if the screen does not report it).
    */
+  let lastOnset = -1e9;
+  /** Which part of the bow plays this note: 'tip' | 'whole' | 'frog' (sustained instruments only). */
+  function bowFor(o, now) {
+    if (envelopeOf(A.instrument) !== 'sustained' || o.crisp) return 'whole';
+    let b = A.bowing;
+    if (b === 'touch') b = o.weight == null ? 'auto' : o.weight >= A.touchFrog ? 'frog' : o.weight <= A.touchTip ? 'tip' : 'auto';
+    if (b === 'auto') b = (now - lastOnset) * 1000 < A.autoTipNotes * noteMs() ? 'tip' : 'whole';
+    return b;
+  }
   function noteOn(voiceKey, midi, velocity = 1, opts) {
     const now = ctx.currentTime, o = opts || {};
+    const bow = bowFor(o, now);
+    lastOnset = now;
     const old = voices.get(voiceKey);
     if (old) release(old, now, (o.handoverMs || A.voiceStealFadeMs) / 1000);
     if (voices.size >= A.maxVoices) { // steal the oldest voice
@@ -2152,7 +2218,7 @@ const AudioEngine = (() => {
       for (const [k, v] of voices) if (v.startedAt < oldest) { oldest = v.startedAt; oldestKey = k; }
       if (oldestKey !== null) { release(voices.get(oldestKey), now, 0.03); voices.delete(oldestKey); }
     }
-    return track(voiceKey, makeVoice(midi, A.noteGain * velocity, null, 0, 0, o.crisp));
+    return track(voiceKey, makeVoice(midi, A.noteGain * velocity, null, 0, 0, o.crisp, bow));
   }
 
   /** Finger lifted: sustained instruments (flute) stop with a short fade; plucked ones ring on. */
@@ -3279,6 +3345,9 @@ const UI = (() => {
   const SETTINGS = [
     { section: 'Tempo' },
     { node: 'tempoBox' },
+    { key: 'audio.bowing', label: 'Bowing (violin, flute)', type: 'select', options: () => [
+      ['auto', 'Auto: tip for quick notes, whole bow otherwise'], ['tip', 'Tip: light and quick'], ['whole', 'Whole bow: the recording\'s own start'],
+      ['frog', 'Frog: heavy, thick, with a bite'], ['touch', 'By touch: fingertip = tip, flat finger = frog']] },
     { section: 'Learn a song' },
     { node: 'learnBox' },
     { key: 'learn.strictOctave', label: 'Octave must match', type: 'check' },
@@ -3614,7 +3683,7 @@ const App = (() => {
   const PERSISTED = ['audio.instrument', 'music.raga', 'music.tonic', 'music.missingSlot', 'audio.masterVolume', 'drone.enabled', 'drone.volume', 'drone.type', 'ui.water', 'ui.breathing', 'ui.breathsPerMin', 'ui.breathWords', 'ui.breathGlow', 'ui.hiRes',
     'layout.handedness', 'gestures.octaveInput', 'gestures.octaveMode', 'gestures.thumbJaru', 'gestures.jaruGlideMs', 'gestures.slideNotes', 'gestures.landNote', 'gestures.slidePitch', 'gestures.glideMagnet', 'gestures.landPredict', 'gestures.jaruStepFactor', 'gestures.slideMap', 'gestures.gamakam',
     'feedback.haptics', 'feedback.fretHaptic', 'feedback.fretClickSound', 'feedback.halfCue', 'feedback.edgeTick', 'feedback.cueVolume', 'ui.mode', 'ui.showZones', 'ui.dim', 'ui.debug', 'logging.persist',
-    'learn.song', 'learn.strictOctave', 'learn.tempo', 'learn.returnRaga', 'audio.tempo', 'audio.notesPerBeat'];
+    'learn.song', 'learn.strictOctave', 'learn.tempo', 'learn.returnRaga', 'audio.tempo', 'audio.notesPerBeat', 'audio.bowing'];
   const isTouchDevice = (navigator.maxTouchPoints || 0) > 0 || 'ontouchstart' in window;
 
   let phase = 'begin';               // 'begin' | 'calibrate' | 'play'
@@ -3735,7 +3804,9 @@ const App = (() => {
   function sound(entry) {
     const midi = pitchOf(entry);
     if (midi == null) return false;
-    AudioEngine.noteOn(entry.voiceKey, midi);
+    // bow weight from the touch's size against the calibrated finger (fingertip = light, flat finger = heavy)
+    const r = Math.max(entry.rx || 0, entry.ry || 0), fr = model && model.fingerRadius;
+    AudioEngine.noteOn(entry.voiceKey, midi, 1, { weight: r > 0 && fr > 0 ? r / fr : null });
     entry.glided = false;
     // A finger is one string: an earlier touch of the same finger (e.g. still lifting in the other half) lets go of it.
     for (const e of held.values()) if (e !== entry && e.voiceKey === entry.voiceKey) e.voiceKey = null;

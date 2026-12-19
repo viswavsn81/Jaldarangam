@@ -78,6 +78,23 @@ hand never searches the layout.
      instant.
    - **Gear:** a 64 px target (was 40 px) with a visible ring, opening on touch-down: a click
      needs the finger to lift without sliding, which often failed on a phone.
+   - **Bowing** (`audio.bowing`, violin and flute). The start of a recording is the bow (or
+     breath) starting, and its steady middle is the bow already moving. The violin takes
+     150–300 ms to reach full voice, so with only the swell skipped to half level, fast notes
+     and janta never reached full volume. Tip and frog notes start in the steady middle
+     (`steadyAt`: from the 85% point or the loop start, at a random place within 0.4 s so
+     repeats are not identical copies) and shape their own bow change:
+     - **Tip:** rises from silence to full voice in about 15 ms, with a thinner tone (low shelf
+       −3 dB at 300 Hz, high shelf −2 dB at 4.5 kHz).
+     - **Frog:** a bite (×1.6, settling in 30 ms) plus a 2.4 kHz burst of bow-hair noise, then
+       a thicker tone (+3 dB at 250 Hz, +2 dB above 3 kHz). About 3 dB louder than tip.
+     - **Whole bow:** the recording's own start, its swell limited by the tempo (v0.10).
+     - **Auto** (default): tip when the note comes within 2 shortest notes of the previous one,
+       otherwise whole bow. **By touch:** contact size / the calibrated finger size ≥ 1.25 = frog,
+       ≤ 0.85 = tip, else auto. It needs a screen that reports touch size, and falls back to auto.
+     - Slide landings keep their own bow change (v0.9).
+     - Measured in the browser (janta S S R R G G M M, 120 / min, 4 a beat): tip notes reach
+       full voice in about 15 ms and play about 2 dB louder than the whole-bow start.
 
 ## Code structure
 `index.html` holds every section in order: CONFIG → MUSIC → SONGS → INFERENCE → GESTURES → AUDIO →

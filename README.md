@@ -179,6 +179,14 @@ Gear → **Learn a song** → pick a song → **Start lesson**.
   quicker, crisper notes: violin and flute notes speak within 15% of a note's length instead
   of the recording's slow swell (up to a quarter second on the violin), and slides glide and
   lifted notes fade within the note. The gear opens as soon as you touch it.
+- **Bowing (violin, flute):** where on the bow each note is played.
+  - **Tip:** light and quick. The note starts from the steady middle of the recording, at
+    full voice, for fast passages and janta.
+  - **Frog:** heavy and thick, with a bite at each stroke.
+  - **Whole bow:** the recording's own slower start.
+  - **Auto** (default): tip for quick notes, whole bow otherwise.
+  - **By touch:** a fingertip plays at the tip, a flat finger at the frog (if your screen
+    reports touch size).
 - **Learn a song:** the song picker and lesson settings above.
 - **Sound:** instrument, raga (Mayamalavagowla, Shankarabharanam, Kharaharapriya, Kalyani,
   Mohanam, Malahari, Ritigowla), tonic (default C#), volume, drone on/off, drone sound and its volume.
