@@ -131,6 +131,19 @@ hand never searches the layout.
      limits are the touch screen's sampling (60–120 Hz) and how cleanly fast touches land in
      their finger zones.
 
+18. v0.13: **Two forms of one swara, by the upper / lower part of its finger's place**
+    (`music.twoForms: 'split'`, default). The direction rule (v0.11) did not fit songs, e.g.
+    Desh, where N3 and N2 do not follow arohanam / avarohanam.
+   - `formAt(half, finger, y)`: above the line → the higher form, below → the lower.
+   - The line is the mean height of the half's other three zones plus this finger's offset
+     from them as calibrated (`splitRef`, set in `rebuildModel`). The finger's own zone adapts
+     toward each touch, so its own centre would follow repeated high taps up; the other
+     fingers move with the whole hand.
+   - Slides: arriving on that swara, the finger's height there picks the form (slots 0–7,
+     which have zones).
+   - Tested in the browser: Desh Ni gives N3 / N2 above / below, and still N2 after 8 high taps
+     in a row. A slide Pa → Ni ends on N3 high, N2 low. Bhairavi Da gives D2 / D1.
+
 ## Code structure
 `index.html` holds every section in order: CONFIG → MUSIC → SONGS → INFERENCE → GESTURES → AUDIO →
 FEEDBACK → LOGGING → INPUT → UI → APP. The pure sections (music, songs, inference, gestures) are

@@ -199,9 +199,12 @@ Gear → **Learn a song** → pick a song → **Start lesson**.
     narrow the list (spellings like Thodi / Todi, Hamsadhwani / Hamsadwani both work).
   - A swara the raga leaves out: its finger plays the next swara up (Hamsadwani's Ma finger
     plays Pa).
-  - A swara sung in two forms (Bhairavi: Da2 going up, Da1 coming down; also Kapi, Behag,
-    Desh, Mukhari and 9 more): a slide plays the form for its direction, and a tap plays the
-    descending form when it comes below the note before it.
+  - A swara sung in two forms (Desh: Ni3 and Ni2; Bhairavi: Da2 and Da1; also Kapi, Behag,
+    Mukhari and 9 more): its finger's place is split. Touch the **upper part** for the higher
+    form and the **lower part** for the lower form, by tap or by sliding onto it. The line is
+    the middle of where that finger was calibrated, and it moves with your hand, so repeated
+    high taps don't drag it up. *A swara with two forms* in Settings can instead pick the form
+    by direction (higher going up, lower coming down).
   - The label when the raga changes says which swaras it leaves out, or has two forms.
   - **Tanpura** (default): a recording of a real tanpura, re-tuned to your Sa.
   - **Soft synth Sa–Pa**: the earlier drone.

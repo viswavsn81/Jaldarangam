@@ -348,6 +348,8 @@ const CONFIG = {
     tonicOctave: 4,         // scientific octave of the middle Sa (C#4 = MIDI 61)
     raga: 'mayamalavagowla',
     missingSlot: 'repeat',  // pentatonic ragas: 'repeat' (play next raga note up) | 'disable'
+    twoForms: 'split',      // a swara with two forms (Desh's N3 / N2, Bhairavi's D2 / D1): 'split' = upper part of
+                            //   its finger's place plays the higher form, lower part the lower | 'direction'
     octaves: [-1, 0, 1],    // octave shifts the instrument can reach
   },
   layout: {
@@ -3587,6 +3589,8 @@ const UI = (() => {
     { key: 'gestures.gamakam', label: 'Pitch bend (slide up/down)', type: 'check' },
     { key: 'layout.handedness', label: 'Hand', type: 'select', options: () => [['right', 'Right hand'], ['left', 'Left hand']] },
     { key: 'music.missingSlot', label: 'Mohanam gaps', type: 'select', options: () => [['repeat', 'Play next swara'], ['disable', 'Silent']] },
+    { key: 'music.twoForms', label: 'A swara with two forms (Desh Ni, Bhairavi Da)', type: 'select', options: () => [
+      ['split', 'Upper part of its finger = higher form, lower part = lower'], ['direction', 'Higher going up, lower coming down']] },
     { section: 'Feedback' },
     { key: 'feedback.haptics', label: 'Vibrate on each note (Android, iPhone app)', type: 'check' },
     { key: 'feedback.fretHaptic', label: 'Virtual frets: vibration', type: 'check' },
@@ -3912,7 +3916,7 @@ const App = (() => {
   const PERSISTED = ['audio.instrument', 'music.raga', 'music.tonic', 'music.missingSlot', 'audio.masterVolume', 'drone.enabled', 'drone.volume', 'drone.type', 'ui.water', 'ui.breathing', 'ui.breathsPerMin', 'ui.breathWords', 'ui.breathGlow', 'ui.hiRes',
     'layout.handedness', 'gestures.octaveInput', 'gestures.octaveMode', 'gestures.thumbJaru', 'gestures.jaruGlideMs', 'gestures.slideNotes', 'gestures.landNote', 'gestures.slidePitch', 'gestures.glideMagnet', 'gestures.landPredict', 'gestures.jaruStepFactor', 'gestures.slideMap', 'gestures.gamakam',
     'feedback.haptics', 'feedback.fretHaptic', 'feedback.fretClickSound', 'feedback.halfCue', 'feedback.edgeTick', 'feedback.cueVolume', 'ui.mode', 'ui.showZones', 'ui.dim', 'ui.debug', 'logging.persist',
-    'learn.song', 'learn.strictOctave', 'learn.tempo', 'learn.returnRaga', 'audio.tempo', 'audio.notesPerBeat', 'audio.bowing', 'ui.showSpeed'];
+    'learn.song', 'learn.strictOctave', 'learn.tempo', 'learn.returnRaga', 'audio.tempo', 'audio.notesPerBeat', 'audio.bowing', 'ui.showSpeed', 'music.twoForms'];
   const isTouchDevice = (navigator.maxTouchPoints || 0) > 0 || 'ontouchstart' in window;
 
   let phase = 'begin';               // 'begin' | 'calibrate' | 'play'
@@ -4009,6 +4013,32 @@ const App = (() => {
     const use = CONFIG.gestures.thumbJaru ? shapes
       : { lower: Object.assign({}, shapes.lower, { thumbOffset: null }), upper: Object.assign({}, shapes.upper, { thumbOffset: null }) };
     model = Inference.createModel(use, { w: innerWidth, h: innerHeight }, infOpts());
+    noteSplitRef();
+  }
+
+  // ---- a swara with two forms: the upper / lower part of its finger's place ------
+  // Zones drift toward where you touch, so a touch's height is measured against the other three
+  // fingers of the half (which move with the hand), plus the finger's own offset as calibrated.
+  let splitRef = null;
+  const othersY = (zs, f) => { const o = Inference.FINGERS.filter(g => g !== f && zs[g]); return o.reduce((a, g) => a + zs[g].y, 0) / o.length; };
+  function noteSplitRef() {
+    splitRef = {};
+    for (const h of ['lower', 'upper']) {
+      const zs = model.halves[h].zones; splitRef[h] = {};
+      for (const f of Inference.FINGERS) if (zs[f]) splitRef[h][f] = zs[f].y - othersY(zs, f);
+    }
+  }
+  /** Which form a touch at height y on this finger asks for: 1 higher (upper part), -1 lower, 0 no split. */
+  function formAt(half, finger, y) {
+    if (CONFIG.music.twoForms !== 'split' || !model || !splitRef || !splitRef[half] || splitRef[half][finger] == null || y == null) return 0;
+    return y < othersY(model.halves[half].zones, finger) + splitRef[half][finger] ? 1 : -1;
+  }
+  /** The resolveSlot direction that gives the higher (form 1) or lower (-1) form of this slot's swara; 0 if one form. */
+  function formDir(slot, form) {
+    const e = form && Music.RAGAS[CONFIG.music.raga].swaras[slot];
+    if (!e || !e.down) return 0;
+    const hiDir = e.semi > e.down.semi ? 1 : -1;
+    return form > 0 ? hiDir : -hiDir;
   }
 
   // ---- pitch of a finger entry --------------------------------------------------
@@ -4021,8 +4051,11 @@ const App = (() => {
   function pitchOf(entry) {
     let r = Music.resolveSlot(CONFIG.music.raga, entry.slot, CONFIG.music.missingSlot);
     if (!r) return null;
-    // a swara with two forms (Bhairavi's Da2 up, Da1 down): below the last note, play the avarohanam form
-    if (lastSemi != null && r.semi + 12 * entry.octave < lastSemi) r = Music.resolveSlot(CONFIG.music.raga, entry.slot, CONFIG.music.missingSlot, -1);
+    // a swara with two forms (Desh's N3 / N2): the upper or lower part of the finger's place;
+    // by direction instead, below the last note plays the avarohanam form
+    const fd = formDir(r.swara, formAt(entry.half, entry.finger, entry.y));
+    if (fd) r = Music.resolveSlot(CONFIG.music.raga, entry.slot, CONFIG.music.missingSlot, fd);
+    else if (lastSemi != null && r.semi + 12 * entry.octave < lastSemi) r = Music.resolveSlot(CONFIG.music.raga, entry.slot, CONFIG.music.missingSlot, -1);
     entry.slotSemi = r.semi;
     entry.baseSemi = r.semi + 12 * entry.octave;
     const p = Music.stepSwara(CONFIG.music.raga, entry.baseSemi, entry.jaruSteps || 0);
@@ -4318,7 +4351,11 @@ const App = (() => {
   }
   function zoneNote(e, ev, p) {
     if (!e.played) { clearTimeout(e.timer); if (sound(e)) afterSound(e, null); }
-    const semi = slotSemi(e, ev.slot, ev.dir);
+    // sliding onto a swara with two forms: the finger's height there picks it, as for a tap
+    let dir = ev.dir;
+    const j = ((ev.slot % 7) + 7) % 7, half = ev.slot >= 0 && ev.slot <= 7 ? (ev.slot < 4 ? 'lower' : 'upper') : null;
+    if (half) { const fd = formDir(Music.SLOTS[j], formAt(half, Inference.FINGERS[ev.slot % 4], p.y)); if (fd) dir = fd; }
+    const semi = slotSemi(e, ev.slot, dir);
     if (semi == null) return;
     e.pitchSemi = semi;
     lastSemi = semi;
@@ -4651,7 +4688,11 @@ const App = (() => {
     const raga = CONFIG.music.raga, R = Music.RAGAS[raga];
     const slots = [...CONFIG.layout.halves.lower, ...CONFIG.layout.halves.upper];
     const gone = slots.filter(sl => !Music.resolveSlot(raga, sl, 'disable'));
-    const two = Music.SLOTS.filter(sl => R.swaras[sl] && R.swaras[sl].down).map(sl => `${sl} ${R.swaras[sl].variant.slice(1)} up, ${R.swaras[sl].down.variant.slice(1)} down`);
+    const split = CONFIG.music.twoForms === 'split';
+    const two = Music.SLOTS.filter(sl => R.swaras[sl] && R.swaras[sl].down).map(sl => {
+      const a = R.swaras[sl], b = a.down, [hi, lo] = a.semi > b.semi ? [a, b] : [b, a];
+      return split ? `${sl} finger: upper part ${hi.variant}, lower part ${lo.variant}` : `${sl} ${a.variant.slice(1)} up, ${b.variant.slice(1)} down`;
+    });
     if (two.length) return `${R.name} · ${two.join('; ')}` + (gone.length ? ` · no ${gone.join(', ')}` : '');
     if (!gone.length) return R.name;
     const silent = CONFIG.music.missingSlot !== 'repeat';
