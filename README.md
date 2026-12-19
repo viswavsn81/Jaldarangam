@@ -179,6 +179,11 @@ Gear → **Learn a song** → pick a song → **Start lesson**.
   quicker, crisper notes: violin and flute notes speak within 15% of a note's length instead
   of the recording's slow swell (up to a quarter second on the violin), and slides glide and
   lifted notes fade within the note. The gear opens as soon as you touch it.
+- **Instrument → Simple tone (instant: for speed practice):** a plain tone that speaks in 3 ms
+  and lasts while the finger is held, with nothing from a recording in the way.
+- **Display → Show my speed:** while you play, a label shows your notes a second, the gap
+  between notes, and what tempo that is, with your best. The app itself plays every tap up to
+  at least 40 notes a second (tested), so this shows how fast your hand is going.
 - **Bowing (violin, flute):** where on the bow each note is played.
   - **Tip:** light and quick. The note starts from the steady middle of the recording, at
     full voice, for fast passages and janta.

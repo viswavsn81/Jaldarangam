@@ -428,6 +428,7 @@ const CONFIG = {
   },
   instruments: {
     mandolin: { name: 'Mandolin', manifestUrl: 'samples/mandolin/manifest.json', envelope: 'plucked' },
+    tone:     { name: 'Simple tone (instant: for speed practice)', envelope: 'sustained', releaseMs: 25, synth: 'tone' },
     flute:    { name: 'Flute (alto)', manifestUrl: 'samples/flute/manifest.json', envelope: 'sustained', releaseMs: 50 },
     violin:   { name: 'Violin', manifestUrl: 'samples/violin/manifest.json', envelope: 'sustained', releaseMs: 120 },
   },
@@ -501,6 +502,7 @@ const CONFIG = {
     showZones: false,
     dim: false,
     debug: false,
+    showSpeed: false,       // show how fast you are playing (notes a second) as you play
   },
   learn: {
     song: 'sri-gananatha',  // last song chosen
@@ -2250,7 +2252,24 @@ const AudioEngine = (() => {
   }
 
   /** Sound source for a pitch: nearest decoded sample of the current instrument, else the synth pluck. */
+  /**
+   * The simple tone: a sine with a little 2nd and 3rd harmonic (a bare sine is hard to hear
+   * on a phone speaker), speaking in 3 ms and lasting while the finger is held. One period of
+   * exactly 100 samples is looped, so the loop is seamless and the pitch is the playback rate.
+   */
+  let toneBuf = null;
+  function toneSource(midi) {
+    if (!toneBuf) {
+      const P = 100, sr = ctx.sampleRate;
+      toneBuf = ctx.createBuffer(1, P * 20, sr);
+      const d = toneBuf.getChannelData(0);
+      for (let i = 0; i < d.length; i++) { const ph = 2 * Math.PI * i / P; d[i] = 0.62 * (Math.sin(ph) + 0.35 * Math.sin(2 * ph) + 0.15 * Math.sin(3 * ph)); }
+    }
+    const f0 = ctx.sampleRate / 100;
+    return { buffer: toneBuf, rate: Music.midiToHz(midi) / f0, start: 0, gain: 0.55, loop: [0, toneBuf.duration], swell: 0, full: 0, attack: 0.003, sampled: false };
+  }
   function pickSource(midi) {
+    if ((CONFIG.instruments[A.instrument] || {}).synth === 'tone') return toneSource(midi);
     const b = banks[A.instrument];
     if (b && b.loaded.size) {
       let best = null;
@@ -2334,6 +2353,7 @@ const AudioEngine = (() => {
     // room for, so the note speaks in time. A bow change (crisp) skips it all. Short fade from the skip point.
     const skip = !bowed && s.swell && offset == null ? s.swell - attackLimit(crisp) : 0;
     if (skip > 0.002) { offset = skip; fadeIn = Math.max(fadeIn || 0, 0.012); }
+    if (s.attack) fadeIn = Math.max(fadeIn || 0, s.attack);
     const src = ctx.createBufferSource();
     src.buffer = s.buffer;
     src.playbackRate.value = s.rate * Math.pow(2, (bend || 0) / 12);
@@ -3587,6 +3607,7 @@ const UI = (() => {
     { key: 'ui.showZones', label: 'Show finger zones', type: 'check' },
     { key: 'ui.dim', label: 'Dim (only the gear)', type: 'check' },
     { key: 'ui.debug', label: 'Debug overlay', type: 'check' },
+    { key: 'ui.showSpeed', label: 'Show my speed (notes a second) as I play', type: 'check' },
     { section: 'Data' },
     { key: 'logging.persist', label: 'Keep play log between visits', type: 'check' },
   ];
@@ -3891,7 +3912,7 @@ const App = (() => {
   const PERSISTED = ['audio.instrument', 'music.raga', 'music.tonic', 'music.missingSlot', 'audio.masterVolume', 'drone.enabled', 'drone.volume', 'drone.type', 'ui.water', 'ui.breathing', 'ui.breathsPerMin', 'ui.breathWords', 'ui.breathGlow', 'ui.hiRes',
     'layout.handedness', 'gestures.octaveInput', 'gestures.octaveMode', 'gestures.thumbJaru', 'gestures.jaruGlideMs', 'gestures.slideNotes', 'gestures.landNote', 'gestures.slidePitch', 'gestures.glideMagnet', 'gestures.landPredict', 'gestures.jaruStepFactor', 'gestures.slideMap', 'gestures.gamakam',
     'feedback.haptics', 'feedback.fretHaptic', 'feedback.fretClickSound', 'feedback.halfCue', 'feedback.edgeTick', 'feedback.cueVolume', 'ui.mode', 'ui.showZones', 'ui.dim', 'ui.debug', 'logging.persist',
-    'learn.song', 'learn.strictOctave', 'learn.tempo', 'learn.returnRaga', 'audio.tempo', 'audio.notesPerBeat', 'audio.bowing'];
+    'learn.song', 'learn.strictOctave', 'learn.tempo', 'learn.returnRaga', 'audio.tempo', 'audio.notesPerBeat', 'audio.bowing', 'ui.showSpeed'];
   const isTouchDevice = (navigator.maxTouchPoints || 0) > 0 || 'ontouchstart' in window;
 
   let phase = 'begin';               // 'begin' | 'calibrate' | 'play'
@@ -4026,8 +4047,24 @@ const App = (() => {
     lastSemi = entry.pitchSemi;
     return true;
   }
+  /**
+   * Speed readout: taps less than 600 ms apart are one run; over the last 8 of a run, the
+   * notes a second, the gap, and the tempo that is at the current notes-in-a-beat.
+   */
+  const speed = { run: [], best: 0 };
+  function speedNote(t) {
+    const r = speed.run;
+    if (r.length && t - r[r.length - 1] > 600) r.length = 0;
+    r.push(t); if (r.length > 8) r.shift();
+    if (!CONFIG.ui.showSpeed || r.length < 4) return;
+    const gap = (r[r.length - 1] - r[0]) / (r.length - 1), nps = 1000 / gap;
+    speed.best = Math.max(speed.best, nps);
+    const bpm = Math.round(60 * nps / CONFIG.audio.notesPerBeat);
+    UI.showTag(`${nps.toFixed(1)} notes a second · ${Math.round(gap)} ms apart · tempo ${bpm} at ${CONFIG.audio.notesPerBeat} a beat · best ${speed.best.toFixed(1)}`);
+  }
   function afterSound(entry, evT) {
     Feedback.note();
+    speedNote(performance.now());
     if (evT != null) {
       const now = evT > 1e12 ? Date.now() : performance.now();
       const d = now - evT;

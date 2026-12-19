@@ -118,6 +118,19 @@ hand never searches the layout.
    - The raga picker is sorted, with a *Find a raga* box (loose spelling; a single match is
      selected).
 
+17. v0.12:
+   - **Simple tone** instrument (`synth: 'tone'`): a sine with 35% 2nd and 15% 3rd harmonic, so
+     a phone speaker plays it. One period is exactly 100 samples, looped, so the loop is
+     seamless and its pitch is the playback rate (glides and the continuous slide work as on
+     the violin). 3 ms attack, 25 ms release.
+   - **Speed readout** (`ui.showSpeed`): taps less than 600 ms apart are one run. Over the
+     last 8 taps of a run it shows notes a second, the gap and the matching tempo.
+   - **Speed check** (browser, taps fired at exact times): tone, violin and mandolin played
+     16 of 16 taps at 10, 16.7, 25 and 40 notes a second, both alternating fingers and janta
+     on one finger, each on the right swara. The app does not limit speed. On a phone the
+     limits are the touch screen's sampling (60–120 Hz) and how cleanly fast touches land in
+     their finger zones.
+
 ## Code structure
 `index.html` holds every section in order: CONFIG → MUSIC → SONGS → INFERENCE → GESTURES → AUDIO →
 FEEDBACK → LOGGING → INPUT → UI → APP. The pure sections (music, songs, inference, gestures) are
