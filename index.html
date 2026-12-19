@@ -100,12 +100,17 @@ body.dim #divider { display: none; }
 #calib .count { display: block; font-size: 13px; margin-top: 6px; opacity: 0.7; }
 
 #gear {
-  position: fixed; z-index: 10; top: max(8px, env(safe-area-inset-top)); right: max(10px, env(safe-area-inset-right));
-  width: 40px; height: 40px; border: 0; border-radius: 50%;
-  background: transparent; color: var(--fg-dim); opacity: 0.35; font-size: 20px;
-  touch-action: manipulation;
+  /* a 64 px target (Apple asks for at least 44): the glyph sits in a visible ring inside it */
+  position: fixed; z-index: 10; top: max(2px, env(safe-area-inset-top)); right: max(2px, env(safe-area-inset-right));
+  width: 64px; height: 64px; border: 0; padding: 0; background: transparent;
+  display: flex; align-items: center; justify-content: center;
+  color: var(--fg-dim); opacity: 0.55; font-size: 26px; line-height: 1;
+  touch-action: manipulation; -webkit-tap-highlight-color: transparent;
 }
-body.dim #gear { opacity: 0.15; font-size: 15px; }
+#gear span { display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 50%;
+  border: 1px solid rgba(255,255,255,0.14); background: rgba(20,20,24,0.35); }
+#gear.press span { background: rgba(255,217,138,0.25); }
+body.dim #gear { opacity: 0.25; font-size: 22px; }
 #menu {
   position: fixed; z-index: 15; top: 0; right: 0; bottom: 0; width: min(400px, 75vw);
   background: rgba(10, 10, 12, 0.97); border-left: 1px solid var(--line);
@@ -121,6 +126,12 @@ body.dim #gear { opacity: 0.15; font-size: 15px; }
 #menu input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--accent); }
 #menu button { background: #18181b; color: var(--fg); border: 1px solid #2a2a2e; border-radius: 8px; padding: 8px 12px; margin: 10px 8px 0 0; font-size: 14px; }
 #menu .note { color: var(--fg-dim); font-size: 12px; margin-top: 10px; }
+#menu .tempoRow { display: flex; align-items: center; justify-content: space-between; padding: 7px 0; border-bottom: 1px solid var(--line); }
+#menu .tempoNum { display: flex; align-items: center; gap: 6px; }
+#menu .tempoNum button { margin: 0; width: 40px; height: 40px; padding: 0; font-size: 20px; touch-action: manipulation; }
+#menu .tempoNum input { width: 64px; height: 36px; text-align: center; font-size: 18px; background: #141417; color: var(--fg); border: 1px solid #2a2a2e; border-radius: 6px; }
+#menu button.tap { display: block; width: 100%; height: 64px; margin: 10px 0 0; font-size: 16px; color: #ffd98a; touch-action: manipulation; }
+#menu button.tap.hit { background: rgba(255,217,138,0.22); }
 
 /* ---- learn a song ---- */
 #lesson {
@@ -152,9 +163,9 @@ body.dim #gear { opacity: 0.15; font-size: 15px; }
 #lessonCtl button { width: 40px; height: 40px; border-radius: 50%; border: 1px solid #34332f; background: rgba(22,22,26,0.85); color: #d8d2c4; font-size: 15px; padding: 0; touch-action: manipulation; }
 #lessonCtl #lsListen, #lessonCtl #lsHint { color: #ffd98a; }
 /* The octave strip is on one edge (left for a right hand): the gear and the lesson buttons go to the other edge. */
-body.strip-left #lessonCtl { left: auto; right: max(6px, env(safe-area-inset-right)); top: calc(max(8px, env(safe-area-inset-top)) + 46px); }
-body.strip-right #gear { right: auto; left: max(10px, env(safe-area-inset-left)); }
-body.strip-right #lessonCtl { top: calc(max(8px, env(safe-area-inset-top)) + 46px); }
+body.strip-left #lessonCtl { left: auto; right: max(6px, env(safe-area-inset-right)); top: calc(max(2px, env(safe-area-inset-top)) + 66px); }
+body.strip-right #gear { right: auto; left: max(2px, env(safe-area-inset-left)); }
+body.strip-right #lessonCtl { top: calc(max(2px, env(safe-area-inset-top)) + 66px); }
 #songEditor { z-index: 25; justify-content: flex-start; padding: max(10px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 10px max(16px, env(safe-area-inset-left));
   overflow-y: auto; touch-action: auto; -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
 #songEditor .ed { width: 100%; max-width: 900px; text-align: left; }
@@ -203,7 +214,7 @@ body.strip-right #lessonCtl { top: calc(max(8px, env(safe-area-inset-top)) + 46p
 <div id="ragaTag" aria-live="polite"></div>
 <div id="debug" hidden></div>
 
-<button id="gear" aria-label="Settings">&#9881;</button>
+<button id="gear" aria-label="Settings"><span>&#9881;</span></button>
 
 <div id="menu" hidden>
   <h2>JALADARANGAM</h2>
@@ -214,6 +225,14 @@ body.strip-right #lessonCtl { top: calc(max(8px, env(safe-area-inset-top)) + 46p
     <button id="btnRecal">Recalibrate hand</button>
     <button id="btnFull">Fullscreen</button>
     <button id="btnScale">Play arohanam</button>
+  </div>
+  <div id="tempoBox">
+    <div class="row tempoRow">Tempo
+      <span class="tempoNum"><button id="tempoDn" aria-label="Slower">−</button><input id="tempoIn" type="number" inputmode="numeric" min="30" max="240" step="1" aria-label="Beats per minute"><button id="tempoUp" aria-label="Faster">+</button> <small>/ min</small></span>
+    </div>
+    <label class="row">Notes in a beat <select id="tempoSpeed"><option value="1">1 (first speed)</option><option value="2">2 (second speed)</option><option value="3">3 (tisram)</option><option value="4">4 (third speed)</option></select></label>
+    <button id="btnTap" class="tap">Tap the beat here</button>
+    <p class="note" id="tempoInfo"></p>
   </div>
   <div id="learnBox">
     <label class="row">Song <select id="songSel"></select></label>
@@ -416,6 +435,13 @@ const CONFIG = {
     masterVolume: 0.8,
     noteGain: 0.75,
     voiceStealFadeMs: 12,   // fade when a finger re-strikes its own voice
+    // Tempo: how fast notes speak. The shortest note is one beat / notesPerBeat; every note's
+    // attack (the violin / flute recording's slow swell), slide glide and release fit inside it.
+    tempo: 90,              // beats per minute (set by number or by tapping, in Settings)
+    notesPerBeat: 2,        // 1, 2, 3 or 4 notes in a beat (first, second ... speed)
+    attackFrac: 0.15,       // a note reaches half its level within this fraction of the shortest note
+    releaseFrac: 0.3,       // a lifted violin / flute note fades within this fraction
+    glideFrac: 0.5,         // a slide glides from swara to swara within this fraction
     maxVoices: 24,
     keepAlive: true,        // near-silent loop so the output never idles to sleep
     limiter: { threshold: -10, knee: 6, ratio: 12, attack: 0.002, release: 0.15 },
@@ -2065,11 +2091,17 @@ const AudioEngine = (() => {
   function ensureRunning() { if (ctx.state !== 'running') ctx.resume(); }
 
   // ---- Voices ----------------------------------------------------------------
+  /** The shortest note at the current tempo, in ms (one beat / notesPerBeat). */
+  function noteMs() { return 60000 / (Math.max(20, A.tempo || 90) * Math.max(1, A.notesPerBeat || 1)); }
+  /** Seconds a new note may take to reach half its level: crisp (a bow change) at once, else a fraction of the shortest note. */
+  function attackLimit(crisp) { return crisp ? 0 : Math.max(0.01, A.attackFrac * noteMs() / 1000); }
   function makeVoice(midi, level, offset, fadeIn, bend, crisp) {
     const now = ctx.currentTime;
     const s = pickSource(midi);
-    // a bow change: skip the recording's slow swell, enter at half level with a short fade
-    if (crisp && s.swell) { offset = (offset || 0) + s.swell; fadeIn = Math.max(fadeIn || 0, 0.012); }
+    // A bowed / blown recording swells in (up to 270 ms to half level): skip what the tempo has no
+    // room for, so the note speaks in time. A bow change (crisp) skips it all. Short fade from the skip point.
+    const skip = s.swell && offset == null ? s.swell - attackLimit(crisp) : 0;
+    if (skip > 0.002) { offset = skip; fadeIn = Math.max(fadeIn || 0, 0.012); }
     const src = ctx.createBufferSource();
     src.buffer = s.buffer;
     src.playbackRate.value = s.rate * Math.pow(2, (bend || 0) / 12);
@@ -2120,7 +2152,7 @@ const AudioEngine = (() => {
       for (const [k, v] of voices) if (v.startedAt < oldest) { oldest = v.startedAt; oldestKey = k; }
       if (oldestKey !== null) { release(voices.get(oldestKey), now, 0.03); voices.delete(oldestKey); }
     }
-    return track(voiceKey, makeVoice(midi, A.noteGain * velocity, 0, 0, 0, o.crisp));
+    return track(voiceKey, makeVoice(midi, A.noteGain * velocity, null, 0, 0, o.crisp));
   }
 
   /** Finger lifted: sustained instruments (flute) stop with a short fade; plucked ones ring on. */
@@ -2128,7 +2160,7 @@ const AudioEngine = (() => {
     const v = voices.get(voiceKey);
     if (!v || !v.sustained) return;
     const b = banks[v.inst];
-    release(v, ctx.currentTime, ((b && b.releaseMs) || 50) / 1000);
+    release(v, ctx.currentTime, Math.min((b && b.releaseMs) || 50, Math.max(30, A.releaseFrac * noteMs())) / 1000);
     voices.delete(voiceKey);
   }
 
@@ -2308,7 +2340,7 @@ const AudioEngine = (() => {
   }
 
   return {
-    init, prerender, ensureSamples, unlock, ensureRunning, noteOn, noteOff, isRinging, voiceMidi, shift, glide, setPitch, setBend,
+    init, prerender, ensureSamples, unlock, ensureRunning, noteMs, noteOn, noteOff, isRinging, voiceMidi, shift, glide, setPitch, setBend,
     tone, setCueVolume, droneStart, droneStop, droneVolume, setVolume, latencyInfo, envelopeOf, bufferFor: pickSource,
     get ctx() { return ctx; },
   };
@@ -3245,6 +3277,8 @@ const UI = (() => {
   const lat = { samples: [], last: null };
 
   const SETTINGS = [
+    { section: 'Tempo' },
+    { node: 'tempoBox' },
     { section: 'Learn a song' },
     { node: 'learnBox' },
     { key: 'learn.strictOctave', label: 'Octave must match', type: 'check' },
@@ -3325,8 +3359,18 @@ const UI = (() => {
       input.dataset.key = s.key;
       row.appendChild(input); root.appendChild(row);
     }
-    $('gear').onclick = () => { $('menu').hidden = !$('menu').hidden; refreshStats(); };
+    // Toggle on touch-down: a click needs the finger to lift without moving, which on a phone often fails.
+    const gear = $('gear');
+    let gearT = 0;
+    const toggle = () => { $('menu').hidden = !$('menu').hidden; if (!$('menu').hidden) { syncMenu(); refreshStats(); } };
+    gear.addEventListener('touchstart', ev => {
+      ev.preventDefault(); ev.stopPropagation(); gearT = performance.now();
+      gear.classList.add('press'); setTimeout(() => gear.classList.remove('press'), 180);
+      AudioEngine.ensureRunning(); toggle();
+    }, { passive: false });
+    gear.onclick = () => { if (performance.now() - gearT > 700) toggle(); };   // mouse, keyboard
     $('btnClose').onclick = () => { $('menu').hidden = true; };
+    buildTempo();
     $('btnRecal').onclick = () => { $('menu').hidden = true; app.recalibrate(); };
     $('btnFull').onclick = () => app.fullscreen();
     $('btnScale').onclick = () => app.playArohanam();
@@ -3334,11 +3378,56 @@ const UI = (() => {
     $('btnExport').onclick = () => app.exportLog();
     $('btnClear').onclick = () => { app.clearData(); refreshStats(); };
   }
+  // ---- tempo: a number, − / +, or tapped -------------------------------------------
+  const taps = [];
+  function setTempo(bpm, why) {
+    bpm = Math.round(Math.min(240, Math.max(30, +bpm || CONFIG.audio.tempo)));
+    CONFIG.audio.tempo = bpm;
+    showTempo();
+    app.applySetting('audio.tempo');
+  }
+  function showTempo() {
+    const A = CONFIG.audio, n = AudioEngine.noteMs();
+    if (document.activeElement !== $('tempoIn')) $('tempoIn').value = A.tempo;
+    $('tempoSpeed').value = String(A.notesPerBeat);
+    $('tempoInfo').textContent = `${A.tempo * A.notesPerBeat} notes a minute: each note can be ${Math.round(n)} ms. ` +
+      `Violin and flute notes speak within ${Math.round(A.attackFrac * n)} ms, slides glide within ${Math.round(Math.min(CONFIG.gestures.jaruGlideMs, A.glideFrac * n))} ms. ` +
+      'Faster tempo = crisper, quicker notes.';
+  }
+  /** Tap tempo: the beat is the median gap of the last taps; a pause of 2 s starts afresh. */
+  function tap() {
+    const t = performance.now();
+    if (taps.length && t - taps[taps.length - 1] > 2000) taps.length = 0;
+    taps.push(t); if (taps.length > 8) taps.shift();
+    const b = $('btnTap'); b.classList.add('hit'); setTimeout(() => b.classList.remove('hit'), 90);
+    AudioEngine.ensureRunning();
+    AudioEngine.tone(1760, 0.03, 0.12, { attack: 0.001, type: 'triangle' });
+    if (taps.length < 3) { b.textContent = taps.length === 1 ? 'Tap… keep going' : 'Tap… once more'; return; }
+    const gaps = taps.slice(1).map((x, i) => x - taps[i]).sort((x, y) => x - y);
+    setTempo(60000 / gaps[gaps.length >> 1], 'tap');
+    b.textContent = `Tapped: ${CONFIG.audio.tempo} / min (keep tapping to refine)`;
+    clearTimeout(tap.reset); tap.reset = setTimeout(() => { b.textContent = 'Tap the beat here'; }, 2500);
+  }
+  function buildTempo() {
+    const fast = (el, f) => {   // respond on touch-down (as the gear does); mouse / keyboard use click
+      let tt = 0;
+      el.addEventListener('touchstart', ev => { ev.preventDefault(); tt = performance.now(); f(); }, { passive: false });
+      el.onclick = () => { if (performance.now() - tt > 700) f(); };
+    };
+    fast($('btnTap'), tap);
+    fast($('tempoDn'), () => setTempo(CONFIG.audio.tempo - 2));
+    fast($('tempoUp'), () => setTempo(CONFIG.audio.tempo + 2));
+    $('tempoIn').onchange = () => setTempo($('tempoIn').value);
+    $('tempoIn').onkeydown = ev => { if (ev.key === 'Enter') ev.target.blur(); };
+    $('tempoSpeed').onchange = () => { CONFIG.audio.notesPerBeat = +$('tempoSpeed').value; showTempo(); app.applySetting('audio.notesPerBeat'); };
+    showTempo();
+  }
   function syncMenu() {
     for (const e of $('settings').querySelectorAll('[data-key]')) {
       const v = getPath(e.dataset.key);
       if (e.type === 'checkbox') e.checked = !!v; else e.value = v;
     }
+    showTempo();
   }
   function refreshStats() { $('logStats').textContent = `${Log.count} events logged this session (session ${Log.sessionId}).`; }
   function setInstrumentStatus(s) { $('instStatus').textContent = s || ''; }
@@ -3525,7 +3614,7 @@ const App = (() => {
   const PERSISTED = ['audio.instrument', 'music.raga', 'music.tonic', 'music.missingSlot', 'audio.masterVolume', 'drone.enabled', 'drone.volume', 'drone.type', 'ui.water', 'ui.breathing', 'ui.breathsPerMin', 'ui.breathWords', 'ui.breathGlow', 'ui.hiRes',
     'layout.handedness', 'gestures.octaveInput', 'gestures.octaveMode', 'gestures.thumbJaru', 'gestures.jaruGlideMs', 'gestures.slideNotes', 'gestures.landNote', 'gestures.slidePitch', 'gestures.glideMagnet', 'gestures.landPredict', 'gestures.jaruStepFactor', 'gestures.slideMap', 'gestures.gamakam',
     'feedback.haptics', 'feedback.fretHaptic', 'feedback.fretClickSound', 'feedback.halfCue', 'feedback.edgeTick', 'feedback.cueVolume', 'ui.mode', 'ui.showZones', 'ui.dim', 'ui.debug', 'logging.persist',
-    'learn.song', 'learn.strictOctave', 'learn.tempo', 'learn.returnRaga'];
+    'learn.song', 'learn.strictOctave', 'learn.tempo', 'learn.returnRaga', 'audio.tempo', 'audio.notesPerBeat'];
   const isTouchDevice = (navigator.maxTouchPoints || 0) > 0 || 'ontouchstart' in window;
 
   let phase = 'begin';               // 'begin' | 'calibrate' | 'play'
@@ -3640,6 +3729,8 @@ const App = (() => {
     entry.label = Music.labelOf(CONFIG.music.raga, p.semi);
     return baseMidi + p.semi;
   }
+  /** Jaru glide time: the setting, but never longer than the tempo leaves room for. */
+  function glideMs() { return Math.max(25, Math.min(CONFIG.gestures.jaruGlideMs, CONFIG.audio.glideFrac * AudioEngine.noteMs())); }
   /** Audio only: call first, before any other side effect. */
   function sound(entry) {
     const midi = pitchOf(entry);
@@ -3678,7 +3769,7 @@ const App = (() => {
     if (!r) return false;
     const fromMidi = AudioEngine.voiceMidi(lastVoiceKey);
     const midi = Music.nearestOctave(baseMidi + r.semi, fromMidi);
-    if (!AudioEngine.glide(lastVoiceKey, midi, CONFIG.gestures.jaruGlideMs / 1000, entry.voiceKey)) return false;
+    if (!AudioEngine.glide(lastVoiceKey, midi, glideMs() / 1000, entry.voiceKey)) return false;
     // Whichever finger held the note before no longer owns a voice.
     for (const e of held.values()) if (e !== entry && e.voiceKey === lastVoiceKey) e.voiceKey = null;
     entry.octave = Math.round((midi - baseMidi - r.semi) / 12);
@@ -3964,7 +4055,7 @@ const App = (() => {
     Feedback.fret(isMarker(e.pitchSemi));
     if (!e.voiceKey) return;   // another touch has taken this finger's string
     const G = CONFIG.gestures, inst = CONFIG.instruments[CONFIG.audio.instrument] || {};
-    const art = Gestures.slideArticulation(stepMs, Object.assign({}, G, { sustained: inst.envelope === 'sustained' }));
+    const art = Gestures.slideArticulation(stepMs, Object.assign({}, G, { jaruGlideMs: glideMs(), sustained: inst.envelope === 'sustained' }));
     const cont = contOn(e);
     if (info.land && landsAfresh()) art.mode = 'pluck';     // rested on a skipped swara: it is a landing, its own note
     else if (cont) art.mode = info.land ? 'settle' : 'follow';

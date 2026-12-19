@@ -174,6 +174,11 @@ Gear → **Learn a song** → pick a song → **Start lesson**.
   can correct it.
 
 ## Settings (gear, top right)
+- **Tempo:** set how fast you play, as a number (− / + or type it) or by tapping the beat on
+  the big *Tap the beat here* button, and how many notes go in a beat (1–4). Faster tempo =
+  quicker, crisper notes: violin and flute notes speak within 15% of a note's length instead
+  of the recording's slow swell (up to a quarter second on the violin), and slides glide and
+  lifted notes fade within the note. The gear opens as soon as you touch it.
 - **Learn a song:** the song picker and lesson settings above.
 - **Sound:** instrument, raga (Mayamalavagowla, Shankarabharanam, Kharaharapriya, Kalyani,
   Mohanam, Malahari, Ritigowla), tonic (default C#), volume, drone on/off, drone sound and its volume.

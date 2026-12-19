@@ -66,6 +66,18 @@ hand never searches the layout.
    - **Fretless glide** on violin and flute: between swaras the pitch follows the finger with
      no steps, and it lands exactly on a raga swara. Fixed a gap (the pitch dropped to
      nothing) in glides that were redirected mid-way.
+15. v0.10:
+   - **Tempo** (Settings → Tempo: a number, − / +, or tap the beat): the shortest note is one
+     beat / notes-in-a-beat. The violin and flute recordings swell in slowly (violin 5–270 ms to
+     half level, flute 0–100 ms), and every tap used to play that swell, which made playing feel
+     slow. Now a note reaches half level within `attackFrac` (15%) of the shortest note: the
+     engine starts the recording that far into its swell (`attackLimit` in `makeVoice`, 12 ms
+     fade). Slide glides (`glideFrac` 50%) and the release of a lifted violin / flute note
+     (`releaseFrac` 30%) fit inside it too. Default 90 / min, 2 a beat: 333 ms notes, attack
+     ≤ 50 ms. At 120 / min, 4 a beat: attack ≤ 19 ms. The mandolin (synth pluck) was already
+     instant.
+   - **Gear:** a 64 px target (was 40 px) with a visible ring, opening on touch-down: a click
+     needs the finger to lift without sliding, which often failed on a phone.
 
 ## Code structure
 `index.html` holds every section in order: CONFIG → MUSIC → SONGS → INFERENCE → GESTURES → AUDIO →
