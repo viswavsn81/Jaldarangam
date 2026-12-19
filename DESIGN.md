@@ -139,8 +139,13 @@ hand never searches the layout.
      from them as calibrated (`splitRef`, set in `rebuildModel`). The finger's own zone adapts
      toward each touch, so its own centre would follow repeated high taps up; the other
      fingers move with the whole hand.
-   - Slides: arriving on that swara, the finger's height there picks the form (slots 0–7,
-     which have zones).
+   - Slides (`slotFormDir`): arriving on that swara, the finger's height picks the form. On
+     its own finger place (slots 0–7, in the row the finger is in) the split is as for a tap.
+     Past the end of a row (the Ni below Sa, slot −1) or in the other row, it is above or below
+     the nearest finger place of the row the finger is in. So in Desh, S N S played below Sa
+     gives N2 and above gives N3. The continuous glide's anchors (violin, flute) use the same
+     choice, so the glided pitch goes to N3 (−1) or N2 (−2). Tested on mandolin and violin;
+     Mayamalavagowla (one Ni) is unchanged.
    - Tested in the browser: Desh Ni gives N3 / N2 above / below, and still N2 after 8 high taps
      in a row. A slide Pa → Ni ends on N3 high, N2 low. Bhairavi Da gives D2 / D1.
 

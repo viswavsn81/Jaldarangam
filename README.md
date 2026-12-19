@@ -201,7 +201,9 @@ Gear → **Learn a song** → pick a song → **Start lesson**.
     plays Pa).
   - A swara sung in two forms (Desh: Ni3 and Ni2; Bhairavi: Da2 and Da1; also Kapi, Behag,
     Mukhari and 9 more): its finger's place is split. Touch the **upper part** for the higher
-    form and the **lower part** for the lower form, by tap or by sliding onto it. The line is
+    form and the **lower part** for the lower form, by tap or by sliding onto it. A slide past
+    the end of a row works the same way: a short S N S swish below Sa plays N3 if the finger
+    goes above Sa's height and N2 if it goes below (Desh). Ragas with one Ni are unchanged. The line is
     the middle of where that finger was calibrated, and it moves with your hand, so repeated
     high taps don't drag it up. *A swara with two forms* in Settings can instead pick the form
     by direction (higher going up, lower coming down).

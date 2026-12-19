@@ -4033,6 +4033,24 @@ const App = (() => {
     if (CONFIG.music.twoForms !== 'split' || !model || !splitRef || !splitRef[half] || splitRef[half][finger] == null || y == null) return 0;
     return y < othersY(model.halves[half].zones, finger) + splitRef[half][finger] ? 1 : -1;
   }
+  /**
+   * A slide's place k (0 lower Sa .. 7 Sa'; beyond the ends of a row: -1 the Ni below Sa, 8 the
+   * Ri above Sa' ...): which form of a two-form swara the finger at (x, y) asks for, as the
+   * resolveSlot direction; 0 if that swara has one form. Within its own row and finger place,
+   * as for a tap; anywhere else, above or below the nearest finger place of the row it is in.
+   */
+  function slotFormDir(k, x, y) {
+    if (CONFIG.music.twoForms !== 'split' || !model || y == null) return 0;
+    const slot = Music.SLOTS[((k % 7) + 7) % 7], e = Music.RAGAS[CONFIG.music.raga].swaras[slot];
+    if (!e || !e.down) return 0;
+    const meanY = h => { const zs = model.halves[h].zones; return Inference.FINGERS.reduce((a, f) => a + zs[f].y, 0) / 4; };
+    const row = Math.abs(y - meanY('lower')) <= Math.abs(y - meanY('upper')) ? 'lower' : 'upper';
+    const own = k >= 0 && k <= 7 ? (k < 4 ? 'lower' : 'upper') : null;
+    if (own === row) return formDir(slot, formAt(row, Inference.FINGERS[k % 4], y));
+    // past the end of a row (the Ni below Sa): above or below the nearest finger place of the row (Sa)
+    const z = Inference.FINGERS.map(f => model.halves[row].zones[f]).reduce((a, b) => (Math.abs(b.x - x) < Math.abs(a.x - x) ? b : a));
+    return formDir(slot, y < z.y ? 1 : -1);
+  }
   /** The resolveSlot direction that gives the higher (form 1) or lower (-1) form of this slot's swara; 0 if one form. */
   function formDir(slot, form) {
     const e = form && Music.RAGAS[CONFIG.music.raga].swaras[slot];
@@ -4298,10 +4316,14 @@ const App = (() => {
   /** The raga's swaras at their places on the field, for this finger's octave: [{k, semi}]. */
   function anchorsOf(e) {
     const dir = (e.tracker && e.tracker.dir) < 0 ? -1 : 1;    // gliding down: the avarohanam forms
-    const key = CONFIG.music.raga + '|' + e.octave + '|' + dir;
+    const D = Gestures.DEFAULTS, x = e.lx != null ? e.lx : e.x, y = e.ly != null ? e.ly : e.y;
+    // a swara with two forms follows the finger's height, as for a tap (Desh: N3 above, N2 below)
+    const dirs = [];
+    for (let k = D.zoneMin; k <= D.zoneMax; k++) dirs.push(slotFormDir(k, x, y) || dir);
+    const key = CONFIG.music.raga + '|' + e.octave + '|' + dirs.join('');
     if (e.anchorKey !== key) {
-      const D = Gestures.DEFAULTS, out = [];
-      for (let k = D.zoneMin; k <= D.zoneMax; k++) { const semi = slotSemi(e, k, dir); if (semi != null) out.push({ k, semi }); }
+      const out = [];
+      for (let k = D.zoneMin; k <= D.zoneMax; k++) { const semi = slotSemi(e, k, dirs[k - D.zoneMin]); if (semi != null) out.push({ k, semi }); }
       e.anchors = out; e.anchorKey = key;
     }
     return e.anchors;
@@ -4352,10 +4374,7 @@ const App = (() => {
   function zoneNote(e, ev, p) {
     if (!e.played) { clearTimeout(e.timer); if (sound(e)) afterSound(e, null); }
     // sliding onto a swara with two forms: the finger's height there picks it, as for a tap
-    let dir = ev.dir;
-    const j = ((ev.slot % 7) + 7) % 7, half = ev.slot >= 0 && ev.slot <= 7 ? (ev.slot < 4 ? 'lower' : 'upper') : null;
-    if (half) { const fd = formDir(Music.SLOTS[j], formAt(half, Inference.FINGERS[ev.slot % 4], p.y)); if (fd) dir = fd; }
-    const semi = slotSemi(e, ev.slot, dir);
+    const semi = slotSemi(e, ev.slot, slotFormDir(ev.slot, p.x, p.y) || ev.dir);
     if (semi == null) return;
     e.pitchSemi = semi;
     lastSemi = semi;
