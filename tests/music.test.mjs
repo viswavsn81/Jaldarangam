@@ -65,3 +65,34 @@ test('labelOf names pitches with octave marks', () => {
   assert.equal(Music.labelOf('mayamalavagowla', 16), 'Ga↑');
   assert.equal(Music.labelOf('mayamalavagowla', -1), 'Ni↓');
 });
+
+test('the ragasurabhi.com list: 133 ragas, the seven hand-written ones keep their keys', () => {
+  assert.equal(Object.keys(Music.RAGAS).length, 133);
+  for (const k of ['mayamalavagowla', 'shankarabharanam', 'kharaharapriya', 'kalyani', 'mohanam', 'malahari', 'ritigowla']) assert.ok(Music.RAGAS[k], k);
+  assert.ok(Music.RAGAS.ritigowla.aliases.includes('Reethigowlai'));
+});
+
+test('every raga resolves ascending both ways, Sa to Sa', () => {
+  for (const k of Object.keys(Music.RAGAS)) for (const dir of [1, -1]) {
+    const v = Music.SLOTS.map(s => Music.resolveSlot(k, s, 'repeat', dir).semi);
+    for (let i = 1; i < v.length; i++) assert.ok(v[i] >= v[i - 1], `${k} ${dir}`);
+    assert.equal(v[0], 0); assert.equal(v[7], 12);
+  }
+});
+
+test('a scale from arohanam / avarohanam: missing swaras, one-way swaras, two forms', () => {
+  const H = Music.RAGAS.hamsadwani;
+  assert.equal(H.swaras.Ma, null); assert.equal(H.swaras.Da, null);
+  assert.equal(Music.resolveSlot('hamsadwani', 'Ma', 'repeat').swara, 'Pa');
+  // Bhairavi: Da2 going up, Da1 coming down
+  assert.equal(Music.resolveSlot('bhairavi', 'Da', 'repeat', 1).semi, 9);
+  assert.equal(Music.resolveSlot('bhairavi', 'Da', 'repeat', -1).semi, 8);
+  assert.equal(Music.stepSwara('bhairavi', 10, -1).semi, 8);   // Ni down a step -> Da1
+  assert.equal(Music.stepSwara('bhairavi', 7, 1).semi, 9);     // Pa up a step -> Da2
+  assert.equal(Music.labelOf('bhairavi', 8), 'Da');
+  // Abheri: Ri and Da only coming down
+  assert.deepEqual(JSON.parse(JSON.stringify(Music.directionSlots('abheri'))), { up: [0, 2, 3, 4, 6], down: [0, 1, 2, 3, 4, 5, 6] });
+  // both forms are prepared for playing
+  const m = Music.playableMidis('bhairavi', 61, [0]);
+  assert.ok(m.includes(61 + 8) && m.includes(61 + 9));
+});

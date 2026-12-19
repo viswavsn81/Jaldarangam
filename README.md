@@ -188,8 +188,16 @@ Gear → **Learn a song** → pick a song → **Start lesson**.
   - **By touch:** a fingertip plays at the tip, a flat finger at the frog (if your screen
     reports touch size).
 - **Learn a song:** the song picker and lesson settings above.
-- **Sound:** instrument, raga (Mayamalavagowla, Shankarabharanam, Kharaharapriya, Kalyani,
-  Mohanam, Malahari, Ritigowla), tonic (default C#), volume, drone on/off, drone sound and its volume.
+- **Sound:** instrument, raga, tonic (default C#), volume, drone on/off, drone sound and its volume.
+  - **Raga:** the 133 ragas listed on [ragasurabhi.com](https://ragasurabhi.com/carnatic-music/ragas.html),
+    from its arohanam and avarohanam, alphabetically. Type part of a name in *Find a raga* to
+    narrow the list (spellings like Thodi / Todi, Hamsadhwani / Hamsadwani both work).
+  - A swara the raga leaves out: its finger plays the next swara up (Hamsadwani's Ma finger
+    plays Pa).
+  - A swara sung in two forms (Bhairavi: Da2 going up, Da1 coming down; also Kapi, Behag,
+    Desh, Mukhari and 9 more): a slide plays the form for its direction, and a tap plays the
+    descending form when it comes below the note before it.
+  - The label when the raga changes says which swaras it leaves out, or has two forms.
   - **Tanpura** (default): a recording of a real tanpura, re-tuned to your Sa.
   - **Soft synth Sa–Pa**: the earlier drone.
 - **Playing:**

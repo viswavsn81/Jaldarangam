@@ -139,3 +139,18 @@ test('a song written back out (Edit a copy) reads back the same', () => {
     eq(c2.sections.map(x => x.name), c.sections.map(x => x.name), s.id);
   }
 });
+
+test('guessRaga finds any listed raga by name or another spelling', () => {
+  const g = t => Songs.guessRaga(t, R);
+  assert.equal(g('Ragam: Mohana Kalyani'), 'mohanakalyani');   // not Mohanam or Kalyani
+  assert.equal(g('Ragam: Mohanam'), 'mohanam');
+  assert.equal(g('Ragam: Hamsadhwani'), 'hamsadwani');
+  assert.equal(g('Ragam: Reethigowlai'), 'ritigowla');
+  assert.equal(g('Raga: Thodi  Talam: Adi'), 'thodi');
+});
+
+test('a swara with two forms counts either way in a lesson', () => {
+  const song = { raga: 'bhairavi', sections: [{ name: 'x', lines: [{ sw: 'P D N S', lyr: '' }] }] };
+  const n = Songs.compile(song, R).flat[1].n;
+  assert.ok(Songs.matches(9, n, true) && Songs.matches(8, n, true) && !Songs.matches(7, n, true));
+});

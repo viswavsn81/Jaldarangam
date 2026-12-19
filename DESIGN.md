@@ -96,6 +96,28 @@ hand never searches the layout.
      - Measured in the browser (janta S S R R G G M M, 120 / min, 4 a beat): tip notes reach
        full voice in about 15 ms and play about 2 dB louder than the whole-bow start.
 
+16. v0.11: **All 133 ragas listed on ragasurabhi.com.**
+   - `Music.SURABHI` holds name, melakarta, parent, arohanam, avarohanam and other spellings,
+     as listed on the site's raga pages (fetched December 2026). Five pages give no scale
+     (Kurinji, Nadanamakriya, Punnagavarali, Senjurutti, Yamuna Kalyani are sung below Sa).
+     Those carry the standard scale, marked `source: 'standard scale'`.
+   - `fromScale` builds each raga:
+     - A swara in neither line is null, and `missingSlot` decides what its finger plays.
+     - A swara in only one line is skipped by straight runs the other way (`aroSkip` /
+       `avaroSkip`).
+     - A swara in two forms (14 ragas, e.g. Bhairavi D2 / D1) keeps the arohanam form, with
+       `.down` holding the avarohanam form. `resolveSlot(…, dir)`, `scale(…, dir)` and
+       `stepSwara` use it. Zone slides pass their direction, and the continuous glide's
+       anchors follow the finger's direction. A tap uses the descending form when it is below
+       the last note played.
+     - Lessons accept either form (`n.altSemi`).
+     - Vakra turns within a line are read as sets, as before. The seven hand-written ragas
+       keep their keys (songs use them) and their vakra notes.
+   - `guessRaga` matches any raga by its name or other spellings, longest first, so "Mohana
+     Kalyani" is not taken for Mohanam.
+   - The raga picker is sorted, with a *Find a raga* box (loose spelling; a single match is
+     selected).
+
 ## Code structure
 `index.html` holds every section in order: CONFIG → MUSIC → SONGS → INFERENCE → GESTURES → AUDIO →
 FEEDBACK → LOGGING → INPUT → UI → APP. The pure sections (music, songs, inference, gestures) are

@@ -126,6 +126,8 @@ body.dim #gear { opacity: 0.25; font-size: 22px; }
 #menu input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--accent); }
 #menu button { background: #18181b; color: var(--fg); border: 1px solid #2a2a2e; border-radius: 8px; padding: 8px 12px; margin: 10px 8px 0 0; font-size: 14px; }
 #menu .note { color: var(--fg-dim); font-size: 12px; margin-top: 10px; }
+#menu .findrow { padding: 8px 0 0; }
+#menu input.find { width: 100%; box-sizing: border-box; height: 36px; font-size: 15px; padding: 4px 10px; background: #141417; color: var(--fg); border: 1px solid #2a2a2e; border-radius: 8px; }
 #menu .tempoRow { display: flex; align-items: center; justify-content: space-between; padding: 7px 0; border-bottom: 1px solid var(--line); }
 #menu .tempoNum { display: flex; align-items: center; gap: 6px; }
 #menu .tempoNum button { margin: 0; width: 40px; height: 40px; padding: 0; font-size: 20px; touch-action: manipulation; }
@@ -573,6 +575,181 @@ const Music = (() => {
     },
   };
 
+  // 133 ragas listed on ragasurabhi.com (name, melakarta, parent if janya, arohanam, avarohanam, other spellings[, 1 = scale
+  // not given there (sung below Sa): standard scale]). Swara letters use the 16-name system: R1 R2 R3, G1 G2 G3, M1 M2, D1 D2 D3, N1 N2 N3.
+  const SURABHI = [
+    ["Abheri", 22, "Karaharapriya", "S G2 M1 P N2 S", "S N2 D2 P M1 G2 R2 S", ""],
+    ["Abhogi", 22, "Karaharapriya", "S R2 G2 M1 D2 S", "S D2 M1 G2 R2 S", ""],
+    ["Ahiri", 14, "Vakulabaranam", "S R1 S G3 M1 P D1 N2 S", "S N2 D1 P M1 G3 R1 S", ""],
+    ["Amrithavarshini", 66, "Chithrambari", "S G3 M2 P N3 S", "S N3 P M2 G3 S", "amirthavarshini|amruthavarshini|amritavarshini|amirtavarshini"],
+    ["Ananda Bhairavi", 20, "Natabhairavi", "S G2 R2 G2 M1 P D2 P S", "S N2 D2 P M1 G2 R2 S", "anandha-bhairavi|anandabhairavi|anandhabhairavi"],
+    ["Andolika", 22, "Karaharapriya", "S R2 M1 P N2 S", "S N2 D2 M1 R2 S", "andholika"],
+    ["Arabhi", 29, "Shankarabaranam", "S R2 M1 P D2 S", "S N3 D2 P M1 G3 R2 S", "arabi"],
+    ["Asaveri", 8, "Hanumatodi", "S R1 M1 P D1 S", "S N2 S P D1 P M1 G2 R1 S", ""],
+    ["Atana", 29, "Shankarabaranam", "S R2 M1 P N3 S", "S N3 S D2 P M1 R2 G3 R2 S", ""],
+    ["Bageshri", 22, "Karaharapriya", "S G2 M1 D2 N2 S", "S N2 D2 M1 P G2 M1 R2 S", "bagesri|bageshree|bagesree"],
+    ["Bahudari", 28, "Hari Kambhoji", "S G3 M1 P D2 N2 S", "S N2 P M1 G3 S", "bahudhari"],
+    ["Begada", 29, "Shankarabaranam", "S G3 R2 G3 M1 P D2 P S", "S N3 D2 P M1 G3 R2", ""],
+    ["Behag", 29, "Shankarabaranam", "S G3 M1 P N3 D2 N3 S", "S N3 D2 P M2 G3 M1 G3 R2 S", ""],
+    ["Bhairavi", 20, "Natabhairavi", "S G2 R2 G2 M1 P D2 N2 S", "S N2 D1 P M1 G2 R2 S", ""],
+    ["Bhoopalam", 8, "Thodi", "S R1 G2 P D1 S", "S D1 P G2 R1 S", "bhupalam"],
+    ["Bilahari", 29, "Shankarabaranam", "S R2 G3 P D2 S", "S N3 D2 P M1 G3 R2 S", ""],
+    ["Bowli", 15, "Mayamalavagowlai", "S R1 G3 P D1 S", "S N3 D1 P G3 R1 S", "bouli"],
+    ["Brindavana Saranga", 22, "Karaharapriya", "S R2 M1 P N3 S", "S N2 P M1 R2 G2 S", "brindavanasaranga|brindavani"],
+    ["Chakravakam", 16, "", "S R1 G3 M1 P D2 N2 S", "S N2 D2 P M1 G3 R1 S", "chakravaham"],
+    ["Chala Nattai", 36, "", "S R3 G3 M1 P D3 N3 S", "S N3 D3 P M1 G3 R3 S", "chalanattai"],
+    ["Chandrajyoti", 41, "Pavani", "S R1 G1 M2 P D2 S", "S D2 P M2 G1 R1 S", "chandrajyothi"],
+    ["Chandrakauns", 21, "Keeravani", "S G2 M1 D1 N3 S", "S N3 D1 M1 G2 S", ""],
+    ["Charukesi", 26, "", "S R2 G3 M1 P D1 N2 S", "S N2 D1 P M1 G3 R2 S", ""],
+    ["Darbar", 22, "Karaharapriya", "S R2 M1 P D2 N2 S", "S N2 S D2 P M1 R2 G2 G2 R2 S", "dharbar"],
+    ["Darbari Kanada", 20, "Natabhairavi", "S R2 G2 M1 P D1 N2 S", "S D1 N2 P M1 P G2 M1 R2 S", "darbarikanada|darbari-kaanada"],
+    ["Desh", 28, "Hari Kambhoji", "S R2 M1 P N3 S", "S N2 D2 P M1 G3 R2 S", ""],
+    ["Deva Manohari", 22, "Karaharapriya", "S R2 M1 P D2 N2 S", "S N2 D2 N2 P M1 R2 S", "devamanohari"],
+    ["Devagandhari", 29, "Shankarabaranam", "S R2 M1 P D2 S", "S N3 D2 N2 D2 P M1 G3 R2 S", "devagandari"],
+    ["Dhanyasi", 8, "Thodi", "S G2 M1 P N2 S", "S N2 D1 P M1 G2 R1 S", "danyasi"],
+    ["Dharmavati", 59, "", "S R2 G2 M2 P D2 N3 S", "S N3 D2 P M2 G2 R2 S", "darmavati|dharmavathi|dharmavathy"],
+    ["Dwijavanti", 28, "Hari Kambhoji", "S R2 G3 M1 P D2 S", "S N2 D2 P M1 G3 M1 R2 G2 R2 S", "dwijavanthi|dwijavanthy"],
+    ["Gambheera Nattai", 36, "Chala Nattai", "S G3 M1 P N3 S", "S N3 P M1 G3 S", "gambheeranattai|gambeera-nattai|gambeeranattai|gambhira-nattai|gambhiranattai"],
+    ["Ganamoorthi", 3, "", "S R1 G1 M1 P D1 N3 S", "S N3 D1 P M1 G1 R1 S", ""],
+    ["Gowlai", 15, "Mayamalavagowlai", "S R1 M1 P N3 S", "S N3 P M1 G3 M1 R1 G3 M1 R1 S", "goulai|gowla"],
+    ["Gowri Manohari", 23, "", "S R2 G2 M1 P D2 N3 S", "S N3 D2 P M1 G2 R2 S", "gowrimanohari"],
+    ["Hamir Kalyani", 65, "Kalyani", "S P M2 P D2 N3 S", "S N3 D2 P M2 M1 G3 P M1 R2 S", "hameer-kalyani|hamirkalyani|hameerkalyani"],
+    ["Hamsadwani", 29, "Shankarabaranam", "S R2 G3 P N3 S", "S N3 P G3 R2 S", ""],
+    ["Hamsanadam", 60, "Neethimathi", "S R2 M2 P N3 S", "S N3 P M2 R2 S", "hamsanatham|hamsanadham"],
+    ["Hamsanandi", 53, "Gamanashrama", "S R1 G3 M2 D2 N3 S", "S N3 D2 M2 G3 R1 S", "hamsanandhi"],
+    ["Hari Kambhoji", 28, "", "S R2 G3 M1 P D2 N2 S", "S N2 D2 P M1 G3 R2 S", "harikambhoji|hari-kambhodi|hari-kambodhi|harikambhodi|harikambodhi"],
+    ["Hemavati", 58, "", "S R2 G2 M2 P D2 N2 S", "S N2 D2 P M2 G2 R2 S", "hemavathy|hemavathi"],
+    ["Hindolam", 20, "Natabhairavi", "S G2 M1 D1 N2 S", "S N2 D1 M1 G2 S", ""],
+    ["Huseni", 22, "Karaharapriya", "S R2 G2 M1 P N2 D2 N2 S", "S N2 D1 P M1 G2 R2 S", ""],
+    ["Jaganmohini", 15, "Mayamalavagowlai", "S G3 M1 P N3 S", "S N3 P M1 G3 R1 S", ""],
+    ["Janaranjani", 29, "Shankarabaranam", "S R2 G3 M1 P D2 P N3 S", "S D2 P M1 R2 S", ""],
+    ["Jayanthashri", 20, "Natabhairavi", "S G2 M1 D1 N2 S", "S N2 D1 M1 P M1 G2 S", ""],
+    ["Kadanakuthoohalam", 29, "Shankarabaranam", "S R2 M1 D2 N3 G3 P S", "S N3 D2 P M1 G3 R2 S", "kathanakuthoohalam|kadanakuthuhalam"],
+    ["Kalavati", 16, "Chakravakam", "S R1 M1 P D2 S", "S D2 P M1 G3 S R1 D2 S", "kalavathi|kalavathy"],
+    ["Kalyana Vasantham", 21, "Keeravani", "S G2 M1 D1 N3 S", "S N3 D1 P M1 G2 R2 S", "kalyanavasantham"],
+    ["Kalyani", 65, "", "S R2 G3 M2 P D2 N3 S", "S N3 D2 P M2 G3 R2 S", ""],
+    ["Kamala Manohari", 27, "Sarasangi", "S G3 M1 P N3 S", "S N3 D1 P M1 G3 S", "kamalamanohari"],
+    ["Kambhoji", 28, "Hari Kambhoji", "S R2 G3 M1 P D2 S", "S N2 D2 P M1 G3 R2 S", "kambhodi|kambodhi|kamboji"],
+    ["Kanada", 22, "Karaharapriya", "S R2 P G2 M1 D2 N2 S", "S N2 P M1 G2 M1 R2 S", "kaanada"],
+    ["Kannada Gowlai", 22, "Karaharapriya", "S R2 G2 M1 P N2 S", "S N2 D2 P M1 G2 S", "kannadagowlai|kanadagowlai|kannada-goulai"],
+    ["Kannada", 29, "Shankarabaranam", "S G3 M1 P M1 D2 N3 S", "S D2 P M1 G3 M1 R2 S", ""],
+    ["Kapi", 22, "Karaharapriya", "S R2 M1 P N3 S", "S N2 D2 N2 P M1 G2 R2 S", "kaapi"],
+    ["Kharaharapriya", 22, "", "S R2 G2 M1 P D2 N2 S", "S N2 D2 P M1 G2 R2 S", "karaharapriya"],
+    ["Karna Ranjani", 22, "Karaharapriya", "S R2 G2 M1 G2 P D2 S", "S N2 D2 P M1 G2 R2 S", "karnaranjani"],
+    ["Kedara Gowlai", 28, "Hari Kambhoji", "S R2 M1 P N2 S", "S N2 D2 P M1 G3 R2 S", "kedaragowlai"],
+    ["Kedaram", 29, "Shankarabaranam", "S M1 G3 M1 P N3 S", "S N3 P M1 G3 R2 S", ""],
+    ["Keeravani", 21, "", "S R2 G2 M1 P D1 N3 S", "S N3 D1 P M1 G2 R2 S", ""],
+    ["Khamas", 28, "Hari Kambhoji", "S M1 G3 M1 P D2 N2 S", "S N2 D2 P M1 G3 R2 S", "kamas|khamaas"],
+    ["Kuntalavarali", 28, "Hari Kambhoji", "S M1 P D2 N2 D2 S", "S N2 D2 P M1 S", ""],
+    ["Kurinji", 29, "Shankarabaranam", "S N3 S R2 G3 M1 P D2", "D2 P M1 G3 R2 S N3 S", "", 1],
+    ["Lalitha", 15, "Mayamalavagowlai", "S R1 G3 M1 D1 N3 S", "S N3 D1 M1 G3 R1 S", ""],
+    ["Lathangi", 63, "", "S R2 G3 M2 P D1 N3 S", "S N3 D1 P M2 G3 R2 S", ""],
+    ["Maand", 29, "Shankarabaranam", "S G3 M1 D2 N3 S", "S N3 D2 P M1 G3 R2 S", "maandu|mand"],
+    ["Madhuvanti", 59, "Dharmavati", "S G2 M2 P N3 S", "S N3 D2 P M2 G2 R2 S", "madhuvanthi|madhuvanthy"],
+    ["Madhyamavati", 22, "Karaharapriya", "S R2 M1 P N2 S", "S N2 P M1 R2 S", "madhyamavathi|madhyamavathy"],
+    ["Malahari", 15, "Mayamalavagowlai", "S R1 M1 P D1 S", "S D1 P M1 G3 R1 S", ""],
+    ["Malayamarutham", 16, "Chakravakam", "S R1 G3 P D2 N2 S", "S N2 D2 P G3 R1 S", ""],
+    ["Mandari", 51, "Kamavardhini", "S R1 G3 M2 P N3 S", "S N3 P M2 G3 R1 S", ""],
+    ["Manirangu", 22, "Karaharapriya", "S R2 M1 P N2 S", "S N2 P M1 G2 R2 S", ""],
+    ["Mayamalavagowlai", 15, "", "S R1 G3 M1 P D1 N3 S", "S N3 D1 P M1 G3 R1 S", "mayamalava-gowlai"],
+    ["Mohana Kalyani", 65, "Kalyani", "S R2 G3 P D2 S", "S N3 D2 P M2 G3 R2 S", "mohanakalyani"],
+    ["Mohanam", 28, "Hari Kambhoji", "S R2 G3 P D2 S", "S D2 P G3 R2 S", ""],
+    ["Mukhari", 22, "Karaharapriya", "S R2 M1 P N2 D2 S", "S N2 D1 P M1 G2 R2 S", ""],
+    ["Nadanamakriya", 15, "Mayamalavagowlai", "S R1 G3 M1 P D1 N3", "N3 D1 P M1 G3 R1 S N3", "", 1],
+    ["Nagaswarali", 28, "Hari Kambhoji", "S G3 M1 P D2 S", "S D2 P M1 G3 S", ""],
+    ["Nalinakanthi", 27, "Sarasangi", "S G3 R2 M1 P N3 S", "S N3 P M1 G3 R2 S", ""],
+    ["Nasikabhooshani", 70, "", "S R3 G3 M2 P D2 N2 S", "S N2 D2 P M2 G3 R3 S", ""],
+    ["Natabhairavi", 20, "", "S R2 G2 M1 P D1 N2 S", "S N2 D1 P M1 G2 R2 S", ""],
+    ["Nattai Kurinji", 28, "Hari Kambhoji", "S R2 G3 M1 N2 D2 N2 P D2 N2 S", "S N2 D2 M1 G3 M1 P G3 R2 S", "nattaikurinji"],
+    ["Nattai", 36, "Chala Nattai", "S R3 G3 M1 P D3 N3 S", "S N3 P M1 G3 M1 R3 S", ""],
+    ["Navarasa Kanada", 28, "Hari Kambhoji", "S G3 M1 P S", "S N2 D2 M1 G3 R2 S", "navarasakanada"],
+    ["Nayaki", 22, "Karaharapriya", "S R2 M1 P D2 N2 D2 P S", "S N2 S P D2 N2 D2 P M1 R2 G2 R2 S", ""],
+    ["Neelambari", 29, "Shankarabaranam", "S G3 M1 P N3 S", "S N3 P D2 N2 P M1 G3 R2 M1 G3 S", "nilambari"],
+    ["Neethimathi", 60, "", "S R2 G2 M2 P D3 N3 S", "S N3 D3 P M2 G2 R2 S", ""],
+    ["Pantuvarali", 51, "", "S R1 G3 M2 P D1 N3 S", "S N3 D1 P M2 G3 R1 S", "kamavardhini"],
+    ["Poornachandrika", 29, "Shankarabaranam", "S R2 G3 M1 P D2 P S", "S N3 P M1 R2 G3 M1 R2 S", "purnachandrika"],
+    ["Poorvikalyani", 53, "Gamanashrama", "S R1 G3 M2 P D2 P S", "S N3 D2 P M2 G3 R1 S", "purvikalyani"],
+    ["Punnagavarali", 8, "Thodi", "S R1 G2 M1 P D1 N2", "N2 D1 P M1 G2 R1 S N2", "", 1],
+    ["Ramapriya", 52, "", "S R1 G3 M2 P D2 N2 S", "S N2 D2 P M2 G3 R1 S", ""],
+    ["Ranjani", 59, "Dharmavati", "S R2 G2 M2 D2 S", "S N3 D2 M2 G2 S R2 G2 S", ""],
+    ["Rasikapriya", 72, "", "S R3 G3 M2 P D3 N3 S", "S N3 D3 P M2 G3 R3 S", ""],
+    ["Rathipathipriya", 22, "Karaharapriya", "S R2 G2 P N2 S", "S N2 P G2 R2 S", "ratipatipriya|rathipatipriya"],
+    ["Reethigowlai", 22, "Karaharapriya", "S G2 R2 G2 M1 N2 N2 S", "S N2 D2 M1 G2 M1 P M1 G2 R2 S", "reethi-gowlai"],
+    ["Revagupti", 15, "Mayamalavagowlai", "S R1 G3 P D1 S", "S D1 P G3 R1 S", "revagupthi|revagupthy"],
+    ["Revati", 2, "Rathnangi", "S R1 M1 P N2 S", "S N2 P M1 R1 S", "revathi|revathy"],
+    ["Sahana", 28, "Hari Kambhoji", "S R2 G3 M1 P M1 D2 N2 S", "S N2 D2 P M1 G3 M1 R2 G3 R2 S", ""],
+    ["Sama", 28, "Hari Kambhoji", "S R2 M1 P D2 S", "S D2 P M1 G3 R2 S", ""],
+    ["Saramati", 20, "Natabhairavi", "S R2 G2 M1 P D1 N2 S", "S N2 D1 M1 G2 S", "saramathi"],
+    ["Saranga", 65, "Kalyani", "S P M2 P D2 N3 S", "S D2 P M2 R2 G3 M1 R2 S", ""],
+    ["Sarasangi", 27, "", "S R2 G3 M1 P D1 N3 S", "S N3 D1 P M1 G3 R2 S", ""],
+    ["Saraswathi", 64, "Vachaspati", "S R2 M2 P D2 S", "S N2 D2 P M2 R2 S", "saraswati|saraswathy"],
+    ["Saveri", 15, "Mayamalavagowlai", "S R1 M1 P D1 S", "S N3 D1 P M1 G3 R1 S", ""],
+    ["Senjurutti", 28, "Hari Kambhoji", "S R2 G3 M1 P D2", "D2 P M1 G3 R2 S N2 D2", "chenjurutti", 1],
+    ["Shankarabaranam", 29, "", "S R2 G3 M1 P D2 N3 S", "S N3 D2 P M1 G3 R2 S", ""],
+    ["Shanmukhapriya", 56, "", "S R2 G2 M2 P D1 N2 S", "S N2 D1 P M2 G2 R2 S", "shamugapriya"],
+    ["Shri Ragam", 22, "Karaharapriya", "S R2 M1 P N2 S", "S N2 P D2 N2 P M1 R2 G2 R2 S", "shriragam|shreeragam|shri|shree"],
+    ["Simhendramadhyamam", 57, "", "S R2 G2 M2 P D1 N3 S", "S N3 D1 P M2 G2 R2 S", "simendramadhyamam"],
+    ["Sindhu Bhairavi", 8, "Hanumatodi", "S R1 G2 M1 P D1 N2 S", "S N2 D1 P M1 G2 R1 S", "sindu-bhairavi|sindubhairavi"],
+    ["Sivaranjani", 22, "Karaharapriya", "S R2 G2 P D2 S", "S D2 P G2 R2 S", "siva-ranjani"],
+    ["Sowrashtram", 17, "Suryakantham", "S R1 G3 M1 P M1 D2 N3 S", "S N3 D2 N2 D2 P M1 G3 R1 S", "sourashtram"],
+    ["Sriranjani", 22, "Karaharapriya", "S R2 G2 M1 D2 N2 S", "S N2 D2 M1 G2 R2 S", "shriranjani"],
+    ["Subha Pantuvarali", 45, "", "S R1 G2 M2 P D1 N3 S", "S N3 D1 P M2 G2 R1 S", "subhapantuvarali"],
+    ["Suddha Dhanyasi", 22, "Karaharapriya", "S G2 M1 P N2 S", "S N2 P M1 G2 S", "suddhadhanyasi"],
+    ["Suddha Saveri", 29, "Shankarabaranam", "S R2 M1 P D2 S", "S D2 P M1 R2 S", "suddhasaveri"],
+    ["Sumanesaranjani", 56, "Shanmukhapriya", "S G2 M2 P N2 S", "S N2 P M2 G2 S", "sumanesa-ranjani"],
+    ["Sunadavinodini", 65, "Kalyani", "S G3 M2 D2 N3 S", "S N3 D2 M2 G3 S", "sunadhavinodhini"],
+    ["Surutti", 28, "Hari Kambhoji", "S R2 M1 P N2 D2 N2 S", "S N2 D2 P M1 G3 P M1 R2 S", ""],
+    ["Surya", 14, "Vakulabaranam", "S G3 M1 D1 N2 S", "S N2 D1 M1 G3 S", ""],
+    ["Thilang", 28, "Hari Kambhoji", "S G3 M1 P N3 S", "S N2 P M1 G3 S", "tilang"],
+    ["Thodi", 8, "", "S R1 G2 M1 P D1 N2 S", "S N2 D1 P M1 G2 R1 S", "todi"],
+    ["Vachaspati", 64, "", "S R2 G3 M2 P D2 N2 S", "S N2 D2 P M2 G3 R2 S", "vachaspathi|vachaspathy"],
+    ["Valaji", 16, "Chakravakam", "S G3 P D2 N2 S", "S N2 D2 P G3 S", "valachi"],
+    ["Varali", 39, "Jhalavarali", "S G1 R1 G1 M2 P D1 N3 S", "S N3 D1 P M2 G1 R1 S", ""],
+    ["Varamu", 22, "Karaharapriya", "S G2 M1 D2 N2 S", "S N2 D2 M1 G2 S", ""],
+    ["Vasantha", 17, "Suryakantham", "S M1 G3 M1 D2 N3 S", "S N3 D2 M1 G3 R1 S", ""],
+    ["Vasanthi", 27, "Sarasangi", "S R2 G3 P D1 S", "S D1 P G3 R2 S", "vaasanthi"],
+    ["Vijayanagari", 59, "Dharmavati", "S R2 G2 M2 P D2 S", "S D2 P M2 G2 R2 S", ""],
+    ["Yadukula Kambhoji", 28, "Hari Kambhoji", "S R2 M1 P D2 S", "S N2 D2 P M1 G3 R2 S", "yadukulakambhoji|yadukula-kambhodi|yadukulakambhodi"],
+    ["Yamuna Kalyani", 65, "Kalyani", "S R2 G3 P M2 P D2 S", "S N3 D2 P M2 P G3 R2 S", "yamunakalyani", 1],
+  ];
+
+  // The seven hand-written ragas above keep their keys (songs use them) and vakra notes.
+  const SURABHI_KEYS = { Mayamalavagowlai: 'mayamalavagowla', Shankarabaranam: 'shankarabharanam', Kharaharapriya: 'kharaharapriya',
+    Kalyani: 'kalyani', Mohanam: 'mohanam', Malahari: 'malahari', Reethigowlai: 'ritigowla' };
+  const LETTER_SLOT = { S: 'Sa', R: 'Ri', G: 'Ga', M: 'Ma', P: 'Pa', D: 'Da', N: 'Ni' };
+  /**
+   * A raga from its arohanam and avarohanam ("S R2 G3 M1 P D2 N3 S").
+   * - A swara the raga leaves out entirely is null (its finger plays the next swara up).
+   * - A swara sung only one way is skipped by straight runs the other way (aroSkip / avaroSkip).
+   * - A swara sung in two forms (Bhairavi: D2 going up, D1 coming down) keeps the arohanam
+   *   form, with the avarohanam form as .down.
+   */
+  function fromScale(name, aro, avaro, meta) {
+    const forms = str => {
+      const m = {};
+      for (const t of str.trim().split(/\s+/)) { const slot = LETTER_SLOT[t[0]]; if (slot && slot !== 'Sa' && !m[slot]) m[slot] = t; }
+      return m;
+    };
+    const up = forms(aro), dn = forms(avaro);
+    const swaras = { Sa: sw('S'), "Sa'": sw("S'") }, aroSkip = [], avaroSkip = [];
+    for (const slot of SLOTS.slice(1, 7)) {
+      const u = up[slot], d = dn[slot];
+      if (!u && !d) { swaras[slot] = null; continue; }
+      swaras[slot] = sw(u || d);
+      if (u && d && u !== d) swaras[slot].down = sw(d);
+      if (!u) aroSkip.push(slot);
+      if (!d) avaroSkip.push(slot);
+    }
+    return Object.assign({ name, swaras, arohanam: aro, avarohanam: avaro }, aroSkip.length ? { aroSkip } : {}, avaroSkip.length ? { avaroSkip } : {}, meta);
+  }
+  for (const [name, mela, parent, aro, avaro, alias, filled] of SURABHI) {
+    const meta = Object.assign(parent ? { janya: `${parent} (${mela})` } : { melakarta: mela },
+      { aliases: alias ? alias.split('|') : [], source: filled ? 'standard scale' : 'ragasurabhi.com' });
+    const own = SURABHI_KEYS[name];
+    if (own) { RAGAS[own].aliases = [name, ...meta.aliases]; continue; }
+    RAGAS[name.toLowerCase().replace(/[^a-z]+/g, '')] = fromScale(name, aro, avaro, meta);
+  }
+
   function tonicMidi(tonic, octave) {
     const pc = PITCH_CLASSES[tonic];
     if (pc === undefined) throw new Error('Unknown tonic: ' + tonic);
@@ -584,8 +761,9 @@ const Music = (() => {
    * Returns { slot, swara (sounding swara), variant, semi, gamakaProfile }
    * or null when the slot is disabled.
    * missingSlot 'repeat': a slot the raga omits plays the next raga note up.
+   * dir < 0 (coming down): a swara with two forms plays its avarohanam form.
    */
-  function resolveSlot(ragaKey, slot, missingSlot = 'repeat') {
+  function resolveSlot(ragaKey, slot, missingSlot = 'repeat', dir = 0) {
     const raga = RAGAS[ragaKey];
     if (!raga) throw new Error('Unknown raga: ' + ragaKey);
     let i = SLOTS.indexOf(slot);
@@ -596,13 +774,14 @@ const Music = (() => {
       while (!entry && i < SLOTS.length - 1) entry = raga.swaras[SLOTS[++i]];
       if (!entry) return null;
     }
+    if (dir < 0 && entry.down) entry = entry.down;
     return { slot, swara: SLOTS[i], variant: entry.variant, semi: entry.semi, gamakaProfile: entry.gamakaProfile };
   }
 
-  /** The raga's swaras within one octave, ascending: [{swara, semi}] (Sa..Ni). */
-  function scale(ragaKey) {
+  /** The raga's swaras within one octave, ascending: [{swara, semi}] (Sa..Ni); dir < 0: the avarohanam forms. */
+  function scale(ragaKey, dir = 0) {
     const r = RAGAS[ragaKey];
-    return SLOTS.slice(0, 7).filter(s => r.swaras[s]).map(s => ({ swara: s, semi: r.swaras[s].semi }));
+    return SLOTS.slice(0, 7).filter(s => r.swaras[s]).map(s => ({ swara: s, semi: (dir < 0 && r.swaras[s].down ? r.swaras[s].down : r.swaras[s]).semi }));
   }
 
   /**
@@ -625,9 +804,9 @@ const Music = (() => {
    * -> { semi, swara }
    */
   function stepSwara(ragaKey, semi, steps) {
-    const sc = scale(ragaKey), n = sc.length;
+    const sc = scale(ragaKey, steps < 0 ? -1 : 1), other = scale(ragaKey, steps < 0 ? 1 : -1), n = sc.length;
     const oct = Math.floor(semi / 12), within = semi - 12 * oct;
-    let idx = sc.findIndex(s => s.semi === within);
+    let idx = sc.findIndex((s, i) => s.semi === within || other[i].semi === within);
     if (idx < 0) idx = sc.reduce((b, s, i) => (s.semi <= within ? i : b), 0);
     if (!steps) return { semi, swara: sc[idx].swara };
     const k = idx + steps;
@@ -638,7 +817,7 @@ const Music = (() => {
   /** Display name for a pitch: Sa..Ni, "Sa'" for upper Sa, arrows for other octaves. */
   function labelOf(ragaKey, semi) {
     const oct = Math.floor(semi / 12), within = semi - 12 * oct;
-    const s = scale(ragaKey).find(x => x.semi === within);
+    const s = scale(ragaKey).find(x => x.semi === within) || scale(ragaKey, -1).find(x => x.semi === within);
     const name = s ? s.swara : '?';
     if (within === 0 && oct === 1) return "Sa'";
     return name + (oct > 0 ? '↑'.repeat(oct) : oct < 0 ? '↓'.repeat(-oct) : '');
@@ -656,13 +835,13 @@ const Music = (() => {
   function playableMidis(ragaKey, baseMidi, octaves, missingSlot = 'repeat') {
     const set = new Set();
     const lo = Math.min(...octaves), hi = Math.max(...octaves);
-    for (const slot of SLOTS) {
-      const r = resolveSlot(ragaKey, slot, missingSlot);
+    for (const slot of SLOTS) for (const dir of [1, -1]) {
+      const r = resolveSlot(ragaKey, slot, missingSlot, dir);
       if (!r) continue;
       for (const o of octaves) set.add(midiFor(baseMidi, r.semi, o));
     }
     // Jaru slides can step a little past the ends.
-    for (const s of scale(ragaKey)) { set.add(baseMidi + s.semi + 12 * (lo - 1)); set.add(baseMidi + s.semi + 12 * (hi + 1)); }
+    for (const s of [...scale(ragaKey), ...scale(ragaKey, -1)]) { set.add(baseMidi + s.semi + 12 * (lo - 1)); set.add(baseMidi + s.semi + 12 * (hi + 1)); }
     const all = [...set].sort((a, b) => a - b);
     const min = baseMidi + 12 * lo - 3, max = baseMidi + 12 * (hi + 1) + 3;
     return all.filter(m => m >= min && m <= max);
@@ -775,6 +954,16 @@ const Songs = (() => {
   function guessRaga(text, ragas) {
     const m = String(text).match(/r(a|aa)gam?\s*[:\-]\s*([^\n(]+)/i);
     const hay = m ? m[2] : String(text).slice(0, 400);
+    // a raga by its name or another spelling, the longest that fits ("Mohana Kalyani" before Mohanam) (th/t, aa/a, ee/i, oo/u, w/v, a final -ai / -am)
+    const norm = x => String(x).toLowerCase().replace(/[^a-z]/g, '').replace(/h/g, '').replace(/w/g, 'v').replace(/aa/g, 'a').replace(/ee/g, 'i').replace(/oo/g, 'u').replace(/(ai|am|i|a)$/, '');
+    const words = String(hay).split(/[\n,;|]/)[0];
+    const h = norm(words.split(/\s+/).slice(0, 3).join(''));
+    let best = null;
+    for (const [k, r] of Object.entries(ragas)) for (const n of [r.name, ...(r.aliases || [])]) {
+      const v = norm(n);
+      if (v.length >= 3 && h.startsWith(v) && (!best || v.length > best[1])) best = [k, v.length];
+    }
+    if (best) return best[0];
     for (const k of Object.keys(RAGA_ALIASES)) if (ragas[k] && RAGA_ALIASES[k].test(hay)) return k;
     return null;
   }
@@ -861,6 +1050,8 @@ const Songs = (() => {
       const n = x.n, oct = octs[k];
       n.octave = oct;
       n.semi = x.base + 12 * oct;
+      const e = raga.swaras[SLOT_OF[n.letter]];
+      if (e && e.down) n.altSemi = n.semi + e.down.semi - e.semi;   // a swara with two forms: either counts
       n.finger = fingering(n.letter, oct);
     });
     const missing = sections.reduce((a, s) => a + s.lines.reduce((b, l) => b + l.notes.filter(n => n.skip).length, 0), 0);
@@ -969,8 +1160,8 @@ const Songs = (() => {
 
   /** Does a played pitch (semitones above middle Sa) match the target note? */
   function matches(playedSemi, n, strictOctave) {
-    const d = Math.round(playedSemi) - n.semi;
-    return strictOctave ? d === 0 : ((d % 12) + 12) % 12 === 0;
+    const one = semi => { const d = Math.round(playedSemi) - semi; return strictOctave ? d === 0 : ((d % 12) + 12) % 12 === 0; };
+    return one(n.semi) || (n.altSemi != null && one(n.altSemi));
   }
 
   // ---- built-in songs (public domain compositions) ---------------------------
@@ -3255,7 +3446,7 @@ const Learn = (() => {
   function openEditor(s) {
     editing = s || null;
     const sel = $('edRaga');
-    if (!sel.options.length) for (const [k, r] of Object.entries(Music.RAGAS)) sel.add(new Option(r.name, k));
+    if (!sel.options.length) for (const [k, r] of Object.entries(Music.RAGAS).sort((a, b) => a[1].name.localeCompare(b[1].name))) sel.add(new Option(r.name, k));
     $('edTitle').value = s ? (s.user ? s.title : s.title + ' (my copy)') : '';
     $('edRaga').value = s ? s.raga : CONFIG.music.raga;
     $('edText').value = s ? songText(s) : '';
@@ -3354,7 +3545,8 @@ const UI = (() => {
     { key: 'learn.tempo', label: 'Listen speed', type: 'range', min: 30, max: 160, step: 5, show: v => `${v} / min` },
     { section: 'Sound' },
     { key: 'audio.instrument', label: 'Instrument', type: 'select', options: () => Object.entries(CONFIG.instruments).map(([k, i]) => [k, i.name]) },
-    { key: 'music.raga', label: 'Raga', type: 'select', options: () => Object.entries(Music.RAGAS).map(([k, r]) => [k, r.name]) },
+    { key: 'music.raga', label: 'Raga', type: 'select', search: 'Find a raga (133)…',
+      options: () => Object.entries(Music.RAGAS).map(([k, r]) => [k, r.name]).sort((a, b) => a[1].localeCompare(b[1])) },
     { key: 'music.tonic', label: 'Tonic (Sa)', type: 'select', options: () => Music.TONIC_NAMES.map(t => [t, t]) },
     { key: 'audio.masterVolume', label: 'Volume', type: 'range', min: 0, max: 1, step: 0.01 },
     { key: 'drone.enabled', label: 'Drone', type: 'check' },
@@ -3413,6 +3605,22 @@ const UI = (() => {
         input = document.createElement('select');
         for (const [v, t] of s.options()) input.add(new Option(t, v));
         input.value = getPath(s.key);
+        if (s.search) {
+          // a long list (the ragas): type part of a name to narrow it; spellings like th / t, aa / a match
+          const find = document.createElement('input'), sel = input;
+          find.type = 'search'; find.placeholder = s.search; find.className = 'find'; find.setAttribute('aria-label', s.search);
+          const loose = x => x.toLowerCase().replace(/[^a-z]/g, '').replace(/h/g, '').replace(/(.)\1/g, '$1').replace(/w/g, 'v');
+          find.oninput = () => {
+            const q = loose(find.value), cur = getPath(s.key);
+            sel.length = 0;
+            const all = s.options(), hit = all.filter(([v, t]) => !q || loose(t).includes(q) || (Music.RAGAS[v] && (Music.RAGAS[v].aliases || []).some(a => loose(a).includes(q))));
+            for (const [v, t] of hit) sel.add(new Option(t, v));
+            if (!hit.some(([v]) => v === cur)) { const [v, t] = all.find(([v]) => v === cur) || []; if (v) sel.add(new Option(t + ' (current)', v), 0); }
+            sel.value = cur;
+            if (hit.length === 1 && hit[0][0] !== cur) { sel.value = hit[0][0]; sel.onchange(); }
+          };
+          const frow = document.createElement('div'); frow.className = 'row findrow'; frow.appendChild(find); root.appendChild(frow);
+        }
         input.onchange = () => { setPath(s.key, input.value); app.applySetting(s.key); };
       } else if (s.type === 'check') {
         input = document.createElement('input'); input.type = 'checkbox';
@@ -3788,9 +3996,12 @@ const App = (() => {
   // Sa and Pa are the fret markers (achala swaras: they never change with the raga).
   function isMarker(semi) { const m = ((Math.round(semi) % 12) + 12) % 12; return m === 0 || m === 7; }
 
+  let lastSemi = null;   // the last note played (semitones above middle Sa): a tap below it is coming down
   function pitchOf(entry) {
-    const r = Music.resolveSlot(CONFIG.music.raga, entry.slot, CONFIG.music.missingSlot);
+    let r = Music.resolveSlot(CONFIG.music.raga, entry.slot, CONFIG.music.missingSlot);
     if (!r) return null;
+    // a swara with two forms (Bhairavi's Da2 up, Da1 down): below the last note, play the avarohanam form
+    if (lastSemi != null && r.semi + 12 * entry.octave < lastSemi) r = Music.resolveSlot(CONFIG.music.raga, entry.slot, CONFIG.music.missingSlot, -1);
     entry.slotSemi = r.semi;
     entry.baseSemi = r.semi + 12 * entry.octave;
     const p = Music.stepSwara(CONFIG.music.raga, entry.baseSemi, entry.jaruSteps || 0);
@@ -3812,6 +4023,7 @@ const App = (() => {
     for (const e of held.values()) if (e !== entry && e.voiceKey === entry.voiceKey) e.voiceKey = null;
     entry.played = true; entry.midi = midi;
     lastVoiceKey = entry.voiceKey;
+    lastSemi = entry.pitchSemi;
     return true;
   }
   function afterSound(entry, evT) {
@@ -3959,9 +4171,9 @@ const App = (() => {
 
   // ---- zone slides -------------------------------------------------------------
   /** Semitones above middle Sa for slot k of a zone slide (0 = Sa ... 7 = Sa'), or null if the raga omits it. */
-  function slotSemi(e, k) {
+  function slotSemi(e, k, dir = 0) {
     const o = Math.floor(k / 7), j = k - 7 * o;
-    const r = Music.resolveSlot(CONFIG.music.raga, Music.SLOTS[j], 'disable');
+    const r = Music.resolveSlot(CONFIG.music.raga, Music.SLOTS[j], 'disable', dir);
     return r ? r.semi + 12 * (o + e.octave) : null;
   }
   /**
@@ -4015,10 +4227,11 @@ const App = (() => {
   }
   /** The raga's swaras at their places on the field, for this finger's octave: [{k, semi}]. */
   function anchorsOf(e) {
-    const key = CONFIG.music.raga + '|' + e.octave;
+    const dir = (e.tracker && e.tracker.dir) < 0 ? -1 : 1;    // gliding down: the avarohanam forms
+    const key = CONFIG.music.raga + '|' + e.octave + '|' + dir;
     if (e.anchorKey !== key) {
       const D = Gestures.DEFAULTS, out = [];
-      for (let k = D.zoneMin; k <= D.zoneMax; k++) { const semi = slotSemi(e, k); if (semi != null) out.push({ k, semi }); }
+      for (let k = D.zoneMin; k <= D.zoneMax; k++) { const semi = slotSemi(e, k, dir); if (semi != null) out.push({ k, semi }); }
       e.anchors = out; e.anchorKey = key;
     }
     return e.anchors;
@@ -4068,9 +4281,10 @@ const App = (() => {
   }
   function zoneNote(e, ev, p) {
     if (!e.played) { clearTimeout(e.timer); if (sound(e)) afterSound(e, null); }
-    const semi = slotSemi(e, ev.slot);
+    const semi = slotSemi(e, ev.slot, ev.dir);
     if (semi == null) return;
     e.pitchSemi = semi;
+    lastSemi = semi;
     e.label = Music.labelOf(CONFIG.music.raga, semi);
     e.midi = baseMidi + semi;
     slideSound(e, e.midi, ev.stepMs, p, Object.assign({ slot: ev.slot, dir: ev.dir, why: ev.why }, ev.land ? { land: true } : {}));
@@ -4400,6 +4614,8 @@ const App = (() => {
     const raga = CONFIG.music.raga, R = Music.RAGAS[raga];
     const slots = [...CONFIG.layout.halves.lower, ...CONFIG.layout.halves.upper];
     const gone = slots.filter(sl => !Music.resolveSlot(raga, sl, 'disable'));
+    const two = Music.SLOTS.filter(sl => R.swaras[sl] && R.swaras[sl].down).map(sl => `${sl} ${R.swaras[sl].variant.slice(1)} up, ${R.swaras[sl].down.variant.slice(1)} down`);
+    if (two.length) return `${R.name} · ${two.join('; ')}` + (gone.length ? ` · no ${gone.join(', ')}` : '');
     if (!gone.length) return R.name;
     const silent = CONFIG.music.missingSlot !== 'repeat';
     const plays = gone.map(sl => { const r = Music.resolveSlot(raga, sl, 'repeat'); return r ? r.swara : 'nothing'; });
