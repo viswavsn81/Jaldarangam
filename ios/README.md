@@ -79,7 +79,8 @@ Devices and Simulators**, select the iPhone and tick **Connect via network**. Af
 the Mac and iPhone only need to be on the same Wi-Fi.
 
 A paid Apple Developer account ($99/year) would allow installs that last a year and
-TestFlight from any device. It isn't needed to start.
+TestFlight from any device. It isn't needed to start. With one, the Raga Surabhi trial ("How this raga goes")
+switches itself off until that lock is lifted (see *Personal trial lock* below).
 
 ### If something goes wrong
 
@@ -106,7 +107,7 @@ In the app: gear → **Feedback → Test vibration**. You should feel a firm tic
 | File | What it does |
 |---|---|
 | `Jaladarangam/AppDelegate.swift` | Sets up the window; sets the audio session to playback (ignores the silent switch, short buffer for low latency); keeps the screen awake |
-| `Jaladarangam/PlayerViewController.swift` | Full-screen `WKWebView`; loads GitHub Pages, falling back to the bundled copy; landscape only; defers edge gestures (the first swipe from an edge goes to the page; the home bar stays, dimmed, because iOS ignores the deferral when it is hidden); tells the page to lift held fingers when the app is paused; haptics bridge |
+| `Jaladarangam/PlayerViewController.swift` | Full-screen `WKWebView`; loads GitHub Pages, falling back to the bundled copy; landscape only; defers edge gestures (the first swipe from an edge goes to the page; the home bar stays, dimmed, because iOS ignores the deferral when it is hidden); tells the page to lift held fingers when the app is paused; haptics bridge; the personal-trial lock and Raga Surabhi clip download |
 | Build phase *Bundle the web page* | Copies `index.html`, `samples/`, `icons/` from the repo into the app as `web/` |
 | `tools/gen_xcodeproj.rb` | Regenerates the Xcode project on any OS (`gem install xcodeproj`) |
 
@@ -114,6 +115,16 @@ In the app: gear → **Feedback → Test vibration**. You should feel a firm tic
 `window.webkit.messageHandlers.jdg.postMessage({kind: 'impact', style: 'light'|'medium'|'soft'|..., intensity})`
 or `{kind: 'notify', type: 'success'|'error'}`. The page uses it automatically when it finds
 it; in Safari it falls back as before.
+
+**Personal trial lock (Raga Surabhi).** `PlayerViewController.isPersonalBuild` is true only
+for a build installed from Xcode with a free Apple ID: its embedded provisioning profile
+allows debugging (`get-task-allow`) and lasts 7 days. The simulator also counts. The page
+gets it as `window.JDG_NATIVE.personalBuild`. Only then does the app answer
+`{kind: 'clip', id, url}` by downloading that Raga Surabhi mp3 (https, ragasurabhi.com,
+`/carnatic-music-mp3/` only, no disk cache) and passing it to
+`window.JDG_onClip(id, base64, error)`. A build signed with a paid developer account (a
+1-year profile), TestFlight or the App Store has it off. Raga Surabhi's recordings are for
+personal use. Lift the lock only once the project has their permission.
 
 **Debugging.** On the Mac, open Safari → Settings → Advanced → *Show features for web
 developers*. Then use **Develop → (your iPhone) → Jaladarangam** to see the page's console

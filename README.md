@@ -173,6 +173,23 @@ Gear → **Learn a song** → pick a song → **Start lesson**.
 - **Edit a copy**: opens a song as text with its octave marks (`S'` upper, `.D` lower) so you
   can correct it.
 
+### How a raga goes (personal trial, iPhone app built in Xcode only)
+- Gear → *Learn a song* → **How this raga goes (Raga Surabhi)**, for the raga you are in.
+- The iPhone app downloads that raga's *Signature* clip from its ragasurabhi.com page, as Safari
+  would when you open the page. The phone reads the sung swaras and saves them as a lesson, one
+  line per phrase: **★ Desh: signature (Raga Surabhi)**. Nothing is uploaded, and the clip is
+  not kept.
+- In the lesson, ♪ plays the phrase as it was sung, in your sruti, with its gamakas: one bow on
+  the violin, a pluck on each swara on the mandolin. The swaras light up and the water ripples
+  on their finger places as they come. Then play it yourself, as with any song.
+- The written swaras are the held notes (about half of the singing). The rest is the gamakas
+  between them, which ♪ plays but the notation does not show.
+- **Locked to personal use.** Raga Surabhi's recordings are for personal use only. Until the
+  project has their permission, this works only in the iPhone app installed from Xcode with a
+  free Apple ID (see [ios/README.md](ios/README.md)). It is hidden on the website, and in any
+  build signed with a paid developer account, TestFlight or the App Store. Decoded lessons are
+  hidden there too. No Raga Surabhi audio or decoded phrases are in this repository.
+
 ## Settings (gear, top right)
 - **Tempo:** set how fast you play, as a number (− / + or type it) or by tapping the beat on
   the big *Tap the beat here* button, and how many notes go in a beat (1–4). Faster tempo =
@@ -283,7 +300,7 @@ These cover two-step calibration (left/right hands, thumb by size and by positio
 mode, wrong half and other failures), classification in both halves, drift adaptation over
 50 taps, simultaneous-touch conflicts, rejection, half switching, octave flicks, jaru slide
 steps and hysteresis, zone slides, slide landings, the octave strip and lesson fingering, pitch
-bend, and the raga stepping used by jaru. The logic lives inside
+bend, the raga stepping used by jaru, and the phrase decoder (on a synthetic singer). The logic lives inside
 `index.html` between `/*@module …*/` markers, and the tests pull it out.
 
 ### Samples

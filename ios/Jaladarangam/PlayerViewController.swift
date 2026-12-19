@@ -10,6 +10,9 @@ import WebKit
 /// The page sends haptics through `window.webkit.messageHandlers.jdg.postMessage(...)`:
 ///   { kind: "impact", style: "light" | "medium" | "rigid" | "soft" | "heavy", intensity: 0...1 }
 ///   { kind: "notify", type: "success" | "warning" | "error" }
+///   { kind: "clip", id: n, url: "https://ragasurabhi.com/carnatic-music-mp3/....mp3" }
+///     (personal trial builds only, see `isPersonalBuild`; the answer comes back as
+///      window.JDG_onClip(id, base64 | null, error | null))
 final class PlayerViewController: UIViewController, WKNavigationDelegate, WKScriptMessageHandler {
     static let remoteURL = URL(string: "https://viswavsn81.github.io/Jaldarangam/")!
     static let bundledURL = URL(string: "\(BundleSchemeHandler.scheme)://app/index.html")!
@@ -29,7 +32,7 @@ final class PlayerViewController: UIViewController, WKNavigationDelegate, WKScri
         content.add(WeakMessageHandler(self), name: "jdg")
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
         content.addUserScript(WKUserScript(
-            source: "window.JDG_NATIVE = { platform: 'ios', version: '\(version)' };",
+            source: "window.JDG_NATIVE = { platform: 'ios', version: '\(version)', personalBuild: \(Self.isPersonalBuild) };",
             injectionTime: .atDocumentStart, forMainFrameOnly: true))
         config.userContentController = content
 
@@ -136,9 +139,79 @@ final class PlayerViewController: UIViewController, WKNavigationDelegate, WKScri
             }
             notifier.notificationOccurred(type)
             notifier.prepare()
+        case "clip":
+            guard let id = (body["id"] as? NSNumber)?.intValue, let link = body["url"] as? String else { return }
+            fetchClip(id: id, link: link)
         default:
             break
         }
+    }
+
+    // MARK: Personal trial: Raga Surabhi signature clips
+
+    /// True only for a build installed from Xcode with a free Apple ID (a "Personal Team"):
+    /// a development profile (get-task-allow) that lasts 7 days. Builds signed with a paid
+    /// developer account (their profiles last a year), TestFlight and the App Store all
+    /// return false. The simulator counts as personal.
+    ///
+    /// Raga Surabhi's recordings are for personal use. Until the project has their
+    /// permission, the feature that decodes them works only in such a build, so it can't
+    /// be handed out by mistake.
+    static let isPersonalBuild: Bool = {
+        #if targetEnvironment(simulator)
+        return true
+        #else
+        guard let url = Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision"),
+              let data = try? Data(contentsOf: url),
+              let text = String(data: data, encoding: .isoLatin1),
+              let start = text.range(of: "<plist"),
+              let end = text.range(of: "</plist>", range: start.upperBound..<text.endIndex),
+              let xml = String(text[start.lowerBound..<end.upperBound]).data(using: .isoLatin1),
+              let plist = (try? PropertyListSerialization.propertyList(from: xml, format: nil)) as? [String: Any],
+              let entitlements = plist["Entitlements"] as? [String: Any],
+              (entitlements["get-task-allow"] as? Bool) == true,
+              let created = plist["CreationDate"] as? Date,
+              let expires = plist["ExpirationDate"] as? Date else { return false }
+        return expires.timeIntervalSince(created) <= 8 * 24 * 3600
+        #endif
+    }()
+
+    /// Only Raga Surabhi's own mp3 folder, over https.
+    static func isAllowedClip(_ url: URL) -> Bool {
+        guard url.scheme == "https", let host = url.host?.lowercased(),
+              host == "ragasurabhi.com" || host == "www.ragasurabhi.com" else { return false }
+        let path = url.path.lowercased()
+        return path.hasPrefix("/carnatic-music-mp3/") && path.hasSuffix(".mp3")
+    }
+
+    /// No disk cache: the clip goes to the page, which decodes it, and is not kept.
+    private lazy var clipSession = URLSession(configuration: .ephemeral)
+
+    /// The page can't download the clip itself (the site sends no CORS header), so the app
+    /// fetches it, as Safari would when you open the raga's page, and hands it over.
+    private func fetchClip(id: Int, link: String) {
+        guard Self.isPersonalBuild else { replyClip(id: id, data: nil, error: "This needs the personal build installed from Xcode."); return }
+        guard let url = URL(string: link), Self.isAllowedClip(url) else { replyClip(id: id, data: nil, error: "Not a Raga Surabhi clip."); return }
+        let request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 40)
+        clipSession.dataTask(with: request) { [weak self] data, response, error in
+            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            DispatchQueue.main.async {
+                if let data = data, error == nil, (200..<300).contains(status), data.count > 0, data.count < 25_000_000 {
+                    self?.replyClip(id: id, data: data, error: nil)
+                } else {
+                    self?.replyClip(id: id, data: nil, error: error?.localizedDescription ?? "Download failed (\(status)).")
+                }
+            }
+        }.resume()
+    }
+
+    private func replyClip(id: Int, data: Data?, error: String?) {
+        let b64 = data.map { "'\($0.base64EncodedString())'" } ?? "null"
+        var err = "null"
+        if let error = error, let json = try? JSONSerialization.data(withJSONObject: [error]), let s = String(data: json, encoding: .utf8) {
+            err = String(s.dropFirst().dropLast())   // a JSON string literal
+        }
+        webView?.evaluateJavaScript("window.JDG_onClip && window.JDG_onClip(\(id), \(b64), \(err))", completionHandler: nil)
     }
 }
 

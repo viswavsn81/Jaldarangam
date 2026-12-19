@@ -149,8 +149,48 @@ hand never searches the layout.
    - Tested in the browser: Desh Ni gives N3 / N2 above / below, and still N2 after 8 high taps
      in a row. A slide Pa → Ni ends on N3 high, N2 low. Bhairavi Da gives D2 / D1.
 
+19. v0.14: **How a raga goes: a Raga Surabhi Signature clip, decoded on the phone**
+    (personal trial; locked, see below).
+   - Raga Surabhi has, per raga, *Arohanam Avarohanam*, *Signature*, a Carnatic song and a film
+     song clip; there is no alapana. The Signature clip (about 65 s, a singer over a tanpura) is
+     the closest to "how the raga goes". Its URL is
+     `ragasurabhi.com/carnatic-music-mp3/raga-<name, lower case, spaces as _>-signature.mp3`
+     (`Music.RAGAS[k].surabhi` is the page name). It holds for 132 of the 133 pages;
+     Kharaharapriya's file is `karaharapriya`.
+   - **Phrase** (pure module, `tests/phrase.test.mjs`):
+     - `track`: YIN pitch (about 11 kHz, 46 ms window, 10 ms hop). A dip at half the period
+       wins when it is clearly periodic (d < 0.2); on the real clips this gave the fewest
+       octave slips.
+     - `tonic`: Sa from a 5-cent histogram of all the pitch, scored 2·Sa + Pa + the raga's
+       swaras. The octave is chosen so the singing sits from just below Sa to about Ni.
+     - `transcribe`: phrases split at 350 ms of silence. Steady stretches (under 8 cents per
+       10 ms, 70 ms or longer) snap to the nearest raga swara within 60 cents. Either form of
+       a two-form swara is allowed. A brief octave jump that the voice around it does not
+       follow is folded back. The pitch line is kept every 25 ms.
+     - On Desh, Mohanam and Bhairavi: 10–12 phrases, about 65 held swaras, Sa 197 Hz, off by
+       7–29 cents on average, in under a second in a browser.
+   - The lesson stores, per line, the notation and the pitch line (`pitch: {step, c, on}`).
+     ♪ plays the pitch line on one voice: noteOn, then `setPitch` every point. Sustained
+     instruments keep one bow per phrase; plucked ones pluck again where each swara starts. It
+     stops after 100 ms of silence.
+   - **Lock.** Raga Surabhi's audio is for personal use. The app (`PlayerViewController`)
+     sets `JDG_NATIVE.personalBuild` only when its embedded provisioning profile allows
+     debugging (`get-task-allow`) and lasts at most 8 days. That is a free Apple ID's 7-day
+     profile, installed from Xcode; the simulator also counts. Paid-account, TestFlight and
+     App Store builds return false.
+     - Only then does the app answer `{kind: 'clip', url}`, for https ragasurabhi.com
+       `/carnatic-music-mp3/*.mp3` only. It downloads with an ephemeral session (no disk
+       cache) and hands the bytes to `window.JDG_onClip`.
+     - The page shows the button, and the decoded lessons (`signature: true`), only when
+       `Feedback.personal` is set.
+     - Nothing from Raga Surabhi is in the repository or on GitHub Pages.
+   - Tested in the browser with a stand-in for the app: the button is hidden on the website and
+     in a non-personal app. In the personal app, Desh, Mohanam and Bhairavi decode and save as
+     lessons, ♪ follows the sung pitch, and stopping silences the violin. A raga whose clip
+     fails says so.
+
 ## Code structure
-`index.html` holds every section in order: CONFIG → MUSIC → SONGS → INFERENCE → GESTURES → AUDIO →
+`index.html` holds every section in order: CONFIG → MUSIC → SONGS → INFERENCE → GESTURES → PHRASE → AUDIO →
 FEEDBACK → LOGGING → INPUT → UI → APP. The pure sections (music, songs, inference, gestures) are
 fenced by `/*@module name*/ … /*@end name*/`. `tests/load-module.mjs` extracts them and
 evaluates them in Node, so the app stays one file with no build step and the logic is still
