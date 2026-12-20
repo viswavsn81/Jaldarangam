@@ -244,12 +244,15 @@ hand never searches the layout.
      | v0.14 | violin, CPU 4× slower | 83.3% | 90.8% | 7 c | 92% | 0.21 |
      | v0.14 | mandolin | 82.8% | 88.7% | 6 c | 79% | −0.04 |
      | v0.15 | simple tone | 91.0% | 95.0% | 4 c | 94% | 0.97 |
+     | v0.15 | violin | 90.3% | 94.9% | 6 c | 94% | 0.97 |
+     | v0.15 | mandolin | 91.1% | 94.6% | 4 c | 78% | 0.28 |
 
-     - (The v0.15 violin, mandolin and CPU 4× rows are being measured.)
+     - (The v0.15 CPU 4× rows are being measured.)
      - The loudness r is the correlation between the app's level and hers, per frame.
-     - By her pitch speed: when she moves faster than 20 cents per 10 ms (13% of the
-       time, the gamakas), v0.14 was within 50 cents 70% of the time; v0.15 is within 50
-       cents 90% of the time (simple tone). Slower movement was 95–97% and is now 95–98%.
+     - By her pitch speed: when she moves faster than 20 cents per 10 ms (about 12% of the
+       time, the gamakas), v0.14 was within 50 cents 68–70% of the time; v0.15 is within 50
+       cents 89–90% of the time, on all three instruments. Slower movement was 91–97% and is
+       now 95–98%.
      - Delay: the median line lag was 0 ms for both. With the simple tone, v0.14's lines ranged
        from 10 ms early to 190 ms late; v0.15's from on time to 10 ms late.
      - Sound while she is silent (simple tone, about 172 s played): v0.14 3.9 s, nearly all of
@@ -258,8 +261,10 @@ hand never searches the layout.
      - The 4× CPU throttle did not make v0.14 worse in this test, so the timer is not proven to
        be what the user heard on the phone. The difference measured is the 10 ms line, the
        held-over silences and the loudness.
-     - The mandolin covers less of her singing because a plucked note dies away. The violin and
-       the simple tone show the gamakas best.
+     - The mandolin covers less of her singing because a plucked note dies away, and its level
+       follows the pluck's decay more than her loudness (r 0.28). It no longer rings on into
+       her pauses: 2.7 s of sound while she is silent, was 13.2 s. The violin and the simple
+       tone show the gamakas best.
    - **CREPE (DDSP's pitch tracker) was tried for the swaras.** The question was whether a
      better pitch tracker would make the written swaras right.
      - A numpy CREPE (marl/crepe weights) was tested on 16 Arohanam / Avarohanam clips, whose
