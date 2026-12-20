@@ -179,11 +179,18 @@ Gear → **Learn a song** → pick a song → **Start lesson**.
   would when you open the page. The phone reads the sung swaras and saves them as a lesson, one
   line per phrase: **★ Desh: signature (Raga Surabhi)**. Nothing is uploaded, and the clip is
   not kept.
-- In the lesson, ♪ plays the phrase as it was sung, in your sruti, with its gamakas: one bow on
-  the violin, a pluck on each swara on the mandolin. The swaras light up and the water ripples
-  on their finger places as they come. Then play it yourself, as with any song.
-- The written swaras are the held notes (about half of the singing). The rest is the gamakas
-  between them, which ♪ plays but the notation does not show.
+- In the lesson, ♪ plays the phrase as it was sung, in your sruti: her pitch line with its
+  gamakas, and her rise and fall in loudness. The whole phrase is handed to the phone's audio
+  system in advance, so it plays exactly on time. The swaras light up and the water ripples on
+  their finger places as they come. Then play it yourself, as with any song.
+- **Use the violin or the simple tone to hear the gamakas.** They hold one bow through the
+  phrase. The mandolin plucks each swara and dies away, so most of a gamaka is lost.
+- A lesson saved by version 0.14 still plays, but without her loudness and with a coarser pitch
+  line. Tap **How this raga goes** again to decode it afresh; the new lesson replaces it.
+- The written swaras are only a rough guide: the held notes, about half of the singing. On the
+  site's Arohanam/Avarohanam clips, where the right answer is known, about a quarter of them
+  come out wrong, because gamakas blur where one swara ends and the next begins. ♪ is the
+  reliable part.
 - **Locked to personal use.** Raga Surabhi's recordings are for personal use only. Until the
   project has their permission, this works only in the iPhone app installed from Xcode with a
   free Apple ID (see [ios/README.md](ios/README.md)). It is hidden on the website, and in any

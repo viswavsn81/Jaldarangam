@@ -2085,14 +2085,19 @@ const Phrase = (() => {
   const DEFAULTS = {
     fmin: 80, fmax: 1100,      // a singer's range, Hz
     yin: 0.15,                 // YIN threshold (lower = stricter periodicity)
+    yinWeak: 0.4,              // no dip that clear: the deepest one, if under this, is a weak guess (fast gamakas, breath)...
+    weakCents: 120,            // ...kept only where it carries on from a sure pitch next to it (within this, per 10 ms)
     gateDb: -22,               // frames this far below the loud singing are the drone or breath, not the voice
+    lineGateDb: -25,           // ...for the pitch line ♪ plays, softer singing still counts (the swaras keep -22)
     steadyCents: 8,            // a held note moves less than this per 10 ms
     minNoteMs: 70,             // ... for at least this long
     snapCents: 60,             // a held pitch further than this from every raga swara is not a note (a gamaka's turn)
     lowestCents: -800,         // below mandra Ma is the tanpura's low Sa (or Sa + Pa heard as a low Sa), not the singer
     mergeGapMs: 300,           // the same swara again within this long (an oscillation around it) is one note
     phraseGapMs: 350,          // silence this long ends a phrase
-    contourMs: 25,             // the pitch line is kept at this step
+    phraseMinDb: -14,          // a "phrase" that never gets this loud is the tanpura in a pause (her phrases reach about 0 dB)
+    contourMs: 10,             // the pitch line is kept at this step (every tracked frame: fast gamakas stay sharp)
+    bridgeMs: 100,             // playback: a gap in the pitch line shorter than this is held over (one bow)
   };
 
   /** Average down to about 11 kHz: plenty for a voice's pitch, four times less work. */
@@ -2112,7 +2117,7 @@ const Phrase = (() => {
     const W = Math.round(fs * 0.046), hop = Math.round(fs * 0.01);
     const tMin = Math.max(2, Math.floor(fs / o.fmax)), tMax = Math.ceil(fs / o.fmin);
     const frames = Math.max(0, Math.floor((y.length - W - tMax) / hop));
-    const f0 = new Float32Array(frames), rms = new Float32Array(frames), d = new Float32Array(tMax + 2);
+    const f0 = new Float32Array(frames), rms = new Float32Array(frames), d = new Float32Array(tMax + 2), weak = new Uint8Array(frames);
     for (let f = 0; f < frames; f++) {
       const i0 = f * hop;
       let e = 0;
@@ -2130,7 +2135,12 @@ const Phrase = (() => {
       for (let t = tMin; t <= tMax; t++) {
         if (d[t] < o.yin) { while (t + 1 <= tMax && d[t + 1] < d[t]) t++; found = t; break; }
       }
-      if (found < 0) continue;
+      if (found < 0) {
+        let m = tMin;
+        for (let t = tMin + 1; t <= tMax; t++) if (d[t] < d[m]) m = t;
+        if (d[m] >= o.yinWeak || m === tMin || m === tMax) continue;
+        found = m; weak[f] = 1;
+      }
       // a breathy note can miss the threshold at its own period and pass it at twice that (an octave low):
       // if half the period is also a clearly good fit, that is the note
       const h = Math.round(found / 2);
@@ -2143,12 +2153,22 @@ const Phrase = (() => {
       const tau = found + (den ? 0.5 * (a - c) / den : 0);  // parabolic interpolation
       f0[f] = fs / tau;
     }
-    return { step: hop / fs, f0, rms };
+    // weak guesses stay where they carry on from a sure pitch, spreading out from it both ways
+    // (through a fast gamaka); an octave jump or a stray guess is dropped
+    const ok = new Uint8Array(frames);
+    for (let i = 0; i < frames; i++) ok[i] = f0[i] > 0 && !weak[i] ? 1 : 0;
+    const near = (a, b) => Math.abs(1200 * Math.log2(f0[a] / f0[b])) < o.weakCents;
+    for (let pass = 0; pass < 2; pass++) {
+      for (let i = 1; i < frames; i++) if (!ok[i] && weak[i] && ok[i - 1] && near(i, i - 1)) ok[i] = 1;
+      for (let i = frames - 2; i >= 0; i--) if (!ok[i] && weak[i] && ok[i + 1] && near(i, i + 1)) ok[i] = 1;
+    }
+    for (let i = 0; i < frames; i++) { if (!ok[i]) f0[i] = 0; if (!f0[i]) weak[i] = 0; }
+    return { step: hop / fs, f0, rms, weak };
   }
 
   /** Loudness gate: the voice, not the tanpura under it or a breath. */
   function voiced(tr, o) {
-    const loud = [...tr.rms].filter((r, i) => tr.f0[i] > 0).sort((a, b) => a - b);
+    const loud = [...tr.rms].filter((r, i) => tr.f0[i] > 0 && !(tr.weak && tr.weak[i])).sort((a, b) => a - b);
     const ref = loud.length ? loud[Math.floor(loud.length * 0.9)] : 0;
     const gate = ref * Math.pow(10, o.gateDb / 20);
     return i => tr.f0[i] > 0 && tr.rms[i] >= gate;
@@ -2163,7 +2183,7 @@ const Phrase = (() => {
   function tonic(tr, semis, opts) {
     const o = Object.assign({}, DEFAULTS, opts);
     const B = 240, hist = new Float64Array(B), REF = 55;
-    for (let i = 0; i < tr.f0.length; i++) if (tr.f0[i] > 0) {
+    for (let i = 0; i < tr.f0.length; i++) if (tr.f0[i] > 0 && !(tr.weak && tr.weak[i])) {
       const c = 1200 * Math.log2(tr.f0[i] / REF);
       hist[((Math.round(c / 5) % B) + B) % B] += 1;
     }
@@ -2177,7 +2197,7 @@ const Phrase = (() => {
       if (sc > bestScore) { bestScore = sc; best = b; }
     }
     const isVoice = voiced(tr, o), cs = [];
-    for (let i = 0; i < tr.f0.length; i++) if (isVoice(i)) cs.push(1200 * Math.log2(tr.f0[i] / REF));
+    for (let i = 0; i < tr.f0.length; i++) if (isVoice(i) && !(tr.weak && tr.weak[i])) cs.push(1200 * Math.log2(tr.f0[i] / REF));
     cs.sort((a, b) => a - b);
     const mid = cs.length ? cs[cs.length >> 1] : 0;
     let sa = best * 5;
@@ -2192,29 +2212,46 @@ const Phrase = (() => {
    */
   function transcribe(tr, saHz, allowed, opts) {
     const o = Object.assign({}, DEFAULTS, opts);
-    const isVoice = voiced(tr, o), n = tr.f0.length, stepMs = tr.step * 1000;
-    const c = new Float64Array(n);
-    for (let i = 0; i < n; i++) c[i] = isVoice(i) ? 1200 * Math.log2(tr.f0[i] / saHz) : NaN;
-    // octave slips: the tracker briefly an octave off. Against the median of the last 150 ms of
-    // voice, a jump of about an octave that the voice around it does not follow is folded back.
-    const recent = [];
-    for (let i = 0; i < n; i++) {
-      if (isNaN(c[i])) continue;
-      const raw = c[i];        // the reference is the raw pitch, so a real leap takes over within ~80 ms
-      if (recent.length >= 5) {
-        const med = [...recent].sort((x, y) => x - y)[recent.length >> 1], d = c[i] - med;
-        if (Math.abs(d) > 900 && Math.abs(Math.abs(d) - 1200) < 300) c[i] -= 1200 * Math.sign(d);
+    const isVoice = voiced(tr, o), isLine = voiced(tr, Object.assign({}, o, { gateDb: o.lineGateDb }));
+    const n = tr.f0.length, stepMs = tr.step * 1000;
+    // cents above Sa where keep(i); octave slips (the tracker briefly an octave off) folded back:
+    // against the median of the last 150 ms of voice, a jump of about an octave that the voice
+    // around it does not follow. The reference is the raw pitch, so a real leap takes over in ~80 ms.
+    const cents = keep => {
+      const c = new Float64Array(n), recent = [];
+      for (let i = 0; i < n; i++) c[i] = keep(i) ? 1200 * Math.log2(tr.f0[i] / saHz) : NaN;
+      for (let i = 0; i < n; i++) {
+        if (isNaN(c[i])) continue;
+        const raw = c[i];
+        if (recent.length >= 5) {
+          const med = [...recent].sort((x, y) => x - y)[recent.length >> 1], d = c[i] - med;
+          if (Math.abs(d) > 900 && Math.abs(Math.abs(d) - 1200) < 300) c[i] -= 1200 * Math.sign(d);
+        }
+        recent.push(raw); if (recent.length > 15) recent.shift();
       }
-      recent.push(raw); if (recent.length > 15) recent.shift();
-    }
-    for (let i = 0; i < n; i++) if (c[i] < o.lowestCents) c[i] = NaN;
-    // phrases: voice with no silence longer than phraseGapMs
+      for (let i = 0; i < n; i++) if (c[i] < o.lowestCents) c[i] = NaN;
+      return c;
+    };
+    // the swaras are read only from sure, loud enough pitch (cn); the line ♪ plays keeps the rest too (c)
+    const cn = cents(i => isVoice(i) && !(tr.weak && tr.weak[i]));
+    const c = cents(isLine);
+    // phrases: sure voice with no silence longer than phraseGapMs (soft sound in a pause, which
+    // may be the tanpura, does not join two phrases)...
     const phrases = [];
     let start = -1, lastV = -1;
     for (let i = 0; i <= n; i++) {
-      const v = i < n && !isNaN(c[i]);
+      const v = i < n && !isNaN(cn[i]);
       if (v) { if (start < 0) start = i; lastV = i; }
       else if (start >= 0 && (i === n || (i - lastV) * stepMs >= o.phraseGapMs)) { phrases.push([start, lastV]); start = -1; }
+    }
+    // ...then each reaches out over the softer singing touching its ends (her swell and fade),
+    // never past halfway to the next phrase
+    for (let k = 0; k < phrases.length; k++) {
+      const p = phrases[k];
+      const lo = k ? ((phrases[k - 1][1] + p[0]) >> 1) + 1 : 0;
+      const hi = k + 1 < phrases.length ? (p[1] + phrases[k + 1][0]) >> 1 : n - 1;
+      while (p[0] > lo && !isNaN(c[p[0] - 1])) p[0]--;
+      while (p[1] < hi && !isNaN(c[p[1] + 1])) p[1]++;
     }
     const snap = cents => {
       let best = null;
@@ -2224,16 +2261,18 @@ const Phrase = (() => {
       }
       return best && Math.abs(best.off) <= o.snapCents ? best : null;
     };
+    const loud = [...tr.rms].filter((r, i) => tr.f0[i] > 0 && !(tr.weak && tr.weak[i])).sort((x, y) => x - y);
+    const ref = loud.length ? loud[Math.floor(loud.length * 0.9)] : 1;
     const out = [];
     for (const [a, b] of phrases) {
       const notes = [];
       for (let i = a; i <= b;) {
-        if (isNaN(c[i])) { i++; continue; }
+        if (isNaN(cn[i])) { i++; continue; }
         let j = i;
-        while (j + 1 <= b && !isNaN(c[j + 1]) && Math.abs(c[j + 1] - c[j]) < o.steadyCents) j++;
+        while (j + 1 <= b && !isNaN(cn[j + 1]) && Math.abs(cn[j + 1] - cn[j]) < o.steadyCents) j++;
         const ms = (j - i + 1) * stepMs;
         if (ms >= o.minNoteMs) {
-          const seg = [...c.slice(i, j + 1)].sort((x, y) => x - y), s = snap(seg[seg.length >> 1]);
+          const seg = [...cn.slice(i, j + 1)].sort((x, y) => x - y), s = snap(seg[seg.length >> 1]);
           if (s) {
             const t = i * stepMs, prev = notes[notes.length - 1];
             if (prev && prev.semi === s.semi && t - (prev.t + prev.ms) < o.mergeGapMs) prev.ms = t + ms - prev.t;
@@ -2243,12 +2282,17 @@ const Phrase = (() => {
         i = j + 1;
       }
       if (!notes.length) continue;
-      const contour = [], k = Math.max(1, Math.round(o.contourMs / stepMs));
+      // the pitch line, and how loud she is (dB from her loud singing), every contourMs
+      const contour = [], level = [], k = Math.max(1, Math.round(o.contourMs / stepMs));
       for (let i = a; i <= b; i += k) {
-        const w = [...c.slice(i, Math.min(b + 1, i + k))].filter(x => !isNaN(x)).sort((x, y) => x - y);
+        const w = [], r = [];
+        for (let j = i; j < Math.min(b + 1, i + k); j++) if (!isNaN(c[j])) { w.push(c[j]); r.push(tr.rms[j]); }
+        w.sort((x, y) => x - y); r.sort((x, y) => x - y);
         contour.push(w.length ? Math.round(w[w.length >> 1]) : null);
+        level.push(r.length ? Math.round(20 * Math.log10(Math.max(1e-6, r[r.length >> 1]) / ref)) : null);
       }
-      out.push({ t0: Math.round(a * stepMs), t1: Math.round(b * stepMs), notes, contour, step: k * stepMs });
+      if (Math.max(...level.filter(v => v != null)) < o.phraseMinDb) continue;
+      out.push({ t0: Math.round(a * stepMs), t1: Math.round(b * stepMs), notes, contour, level, step: k * stepMs });
     }
     return out;
   }
@@ -2258,7 +2302,54 @@ const Phrase = (() => {
     return p.notes.map(nt => (nt.octave < 0 ? '.'.repeat(-nt.octave) : '') + nt.letter + (nt.octave > 0 ? "'".repeat(nt.octave) : '')).join(' ');
   }
 
-  return { DEFAULTS, track, tonic, transcribe, notation };
+  /**
+   * A line's pitch line -> what to play: one segment per bow (sustained instruments) or per
+   * pluck (pluck: a new segment where each swara starts). A gap shorter than bridgeMs is held
+   * over: the pitch is drawn straight across it. Level follows her loudness (dB, gently
+   * compressed), or stays even when the lesson has none.
+   * P: { step (ms), c: [cents above Sa | null], v?: [dB | null], on?: [point where each swara starts] }
+   * -> [{ t (s from the line's start), semi: [..], gain: [..] }]
+   */
+  function segments(P, pluck, opts) {
+    const o = Object.assign({}, DEFAULTS, opts);
+    const c = P.c, n = c.length, bridge = Math.max(1, Math.round(o.bridgeMs / P.step));
+    const starts = new Set(pluck ? (P.on || []) : []);
+    const gainOf = db => (db == null ? null : Math.pow(10, Math.max(-30, Math.min(6, db)) * 0.8 / 20));
+    const out = [];
+    let cur = null, gap = 0;
+    const close = () => {
+      if (!cur) return;
+      // fill the held-over gaps: pitch and level straight across
+      for (const arr of [cur.semi, cur.gain]) {
+        let last = -1;
+        for (let i = 0; i < arr.length; i++) if (arr[i] != null) {
+          if (last >= 0 && i - last > 1) for (let j = last + 1; j < i; j++) arr[j] = arr[last] + (arr[i] - arr[last]) * (j - last) / (i - last);
+          last = i;
+        }
+        const first = arr.findIndex(x => x != null), fill = first < 0 ? 1 : arr[first];
+        for (let i = 0; i < arr.length; i++) if (arr[i] == null) arr[i] = i < first || first < 0 ? fill : arr[i - 1];
+      }
+      if (cur.semi.length >= 2) out.push(cur);
+      cur = null;
+    };
+    for (let i = 0; i < n; i++) {
+      if (c[i] == null) {
+        if (cur && ++gap >= bridge) { cur.semi.length -= gap - 1; cur.gain.length -= gap - 1; close(); }
+        else if (cur) { cur.semi.push(null); cur.gain.push(null); }
+        continue;
+      }
+      if (cur && starts.has(i)) close();
+      if (!cur) cur = { t: i * P.step / 1000, semi: [], gain: [] };
+      gap = 0;
+      cur.semi.push(c[i] / 100);
+      cur.gain.push(P.v ? gainOf(P.v[i]) : 1);
+    }
+    if (cur && gap) { cur.semi.length -= gap; cur.gain.length -= gap; }
+    close();
+    return out;
+  }
+
+  return { DEFAULTS, track, tonic, transcribe, notation, segments };
 })();
 /*@end phrase*/
 
@@ -2702,6 +2793,60 @@ const AudioEngine = (() => {
     return true;
   }
 
+  /**
+   * A sung line, scheduled ahead on the audio clock: nothing on the page (drawing, timers)
+   * can delay or smear it. Each segment is one bow, or one pluck on a plucked instrument,
+   * whose pitch and level follow the curves exactly (straight lines between points).
+   * segs: [{ t: s after the start, midi: [..], gain: [..] (0..1) }], step: s between points.
+   * -> { at: audio time of the start, end, stop() }
+   */
+  function playCurve(segs, step, lead = 0.15) {
+    const t0 = ctx.currentTime + lead, live = [];
+    const sustained = envelopeOf(A.instrument) === 'sustained';
+    let end = t0;
+    for (const sg of segs) {
+      const n = sg.midi.length;
+      if (n < 2) continue;
+      const when = t0 + sg.t, dur = (n - 1) * step;
+      const ref = [...sg.midi].sort((a, b) => a - b)[n >> 1];
+      const s = pickSource(ref);
+      const src = ctx.createBufferSource();
+      src.buffer = s.buffer;
+      if (s.loop) { src.loop = true; src.loopStart = s.loop[0]; src.loopEnd = s.loop[1]; }
+      const rates = new Float32Array(n), gains = new Float32Array(n);
+      for (let i = 0; i < n; i++) {
+        rates[i] = s.rate * Math.pow(2, (sg.midi[i] - ref) / 12);
+        gains[i] = A.noteGain * 0.8 * s.gain * sg.gain[i];
+      }
+      gains[0] = 0;                        // in and out over one step
+      gains[n - 1] = 0;
+      src.playbackRate.value = rates[0];
+      src.playbackRate.setValueCurveAtTime(rates, when, dur);
+      const g = ctx.createGain(), out = ctx.createGain();
+      g.gain.value = 0;
+      g.gain.setValueCurveAtTime(gains, when, dur);
+      src.connect(g); g.connect(out); out.connect(voiceBus);
+      // a bowed / blown recording starts in its steady middle (the level curve is her own swell)
+      const off = s.start + (sustained && s.full > 0 ? steadyAt(s) : 0);
+      src.start(when, Math.max(0, Math.min(off, s.buffer.duration - 0.05)));
+      src.stop(when + dur + 0.01);
+      src.onended = () => { try { out.disconnect(); } catch (e) {} };
+      live.push({ src, out });
+      end = Math.max(end, when + dur);
+    }
+    return {
+      at: t0, end,
+      stop() {
+        const now = ctx.currentTime;
+        for (const v of live) try {
+          v.out.gain.setValueAtTime(v.out.gain.value, now);
+          v.out.gain.linearRampToValueAtTime(0, now + 0.03);
+          v.src.stop(now + 0.04);
+        } catch (e) {}
+      },
+    };
+  }
+
   /** Pitch bend: bend a sounding voice by a (fractional) number of semitones. */
   function setBend(voiceKey, semitones) {
     const v = voices.get(voiceKey);
@@ -2813,7 +2958,7 @@ const AudioEngine = (() => {
   }
 
   return {
-    init, prerender, ensureSamples, unlock, ensureRunning, noteMs, noteOn, noteOff, isRinging, voiceMidi, shift, glide, setPitch, setBend,
+    init, prerender, ensureSamples, unlock, ensureRunning, noteMs, noteOn, noteOff, isRinging, voiceMidi, shift, glide, setPitch, setBend, playCurve,
     tone, setCueVolume, droneStart, droneStop, droneVolume, setVolume, latencyInfo, envelopeOf, bufferFor: pickSource,
     get ctx() { return ctx; },
   };
@@ -3612,35 +3757,25 @@ const Learn = (() => {
     timers.push(setTimeout(() => { listen = null; render(); }, t + 200));
   }
   /**
-   * A decoded line (a raga signature): its pitch line as it was sung, gamakas and all, on
-   * one voice in the player's sruti. Violin and flute keep one bow through the phrase;
-   * plucked instruments pluck again where each swara starts. The swaras light up and the
-   * water ripples on their finger places as they come.
-   * P: { step (ms per point), c: [cents above Sa | null], on: [point where each swara starts] }
+   * A decoded line (a raga signature): its pitch line as it was sung, gamakas and all, in the
+   * player's sruti, with her rise and fall in loudness. The whole line is handed to the audio
+   * engine ahead of time, so the phone's drawing can't delay it. Violin, flute and the simple
+   * tone keep one bow through each stretch of singing; plucked instruments pluck again where
+   * each swara starts. The swaras light up and the water ripples on their finger places in
+   * step with the sound.
+   * P: { step (ms), c: [cents above Sa | null], v?: [dB], on: [point where each swara starts] }
    */
   function listenPitch(P, notes) {
-    const step = P.step, c = P.c, on = P.on || [], t0 = performance.now() + 120;
     const pluck = AudioEngine.envelopeOf(CONFIG.audio.instrument) !== 'sustained';
-    let k = 0, ni = 0, sounding = false, quiet = 0;
-    const timer = setInterval(() => {
-      if (!listen) return;
-      const upto = Math.min(c.length - 1, Math.floor((performance.now() - t0) / step));
-      for (; k <= upto; k++) {
-        const starts = ni < notes.length && on[ni] != null && on[ni] <= k;
-        if (starts) { const n = notes[ni++]; listen.at = n; markListen(n); ripple(n); }
-        const v = c[k];
-        if (v == null) { if (sounding && ++quiet * step >= 100) { app.playLine(null); sounding = false; } continue; }
-        quiet = 0;
-        if (!sounding || (pluck && starts)) { app.playLine(v / 100, true); sounding = true; }
-        else app.playLine(v / 100, false, Math.min(0.015, step / 2000));
-      }
-      if (k >= c.length) {
-        clearInterval(timer);
-        app.playLine(null);
-        listen.timers.push(setTimeout(() => { listen = null; render(); }, 300));
-      }
-    }, Math.max(8, step / 2));
-    listen = { timers: [timer], at: null, off: () => app.playLine(null) };
+    const h = app.playLine(Phrase.segments(P, pluck), P.step / 1000);
+    const ctx = AudioEngine.ctx, timers = [];
+    const at = sec => Math.max(0, (h.at + sec - ctx.currentTime) * 1000);
+    (P.on || []).forEach((k, i) => {
+      const n = notes[i];
+      if (n && k != null) timers.push(setTimeout(() => { if (!listen) return; listen.at = n; markListen(n); ripple(n); }, at(k * P.step / 1000)));
+    });
+    timers.push(setTimeout(() => { listen = null; render(); }, at(P.c.length * P.step / 1000) + 300));
+    listen = { timers, at: null, off: () => h.stop() };
   }
 
   // ---- a raga's signature (personal trial: see Feedback.personal) -------------
@@ -3668,7 +3803,7 @@ const Learn = (() => {
       saHz: Math.round(saHz * 10) / 10,
       sections: [{ name: 'Signature', lines: ps.map(p => ({
         sw: Phrase.notation(p), lyr: '',
-        pitch: { step: p.step, c: p.contour, on: p.notes.map(nt => Math.max(0, Math.round((nt.t - p.t0) / p.step))) },
+        pitch: { t: p.t0, step: p.step, c: p.contour, v: p.level, on: p.notes.map(nt => Math.max(0, Math.round((nt.t - p.t0) / p.step))) },
       })) }],
     };
   }
@@ -5009,15 +5144,14 @@ const App = (() => {
     learnOff = setTimeout(() => AudioEngine.noteOff('learn'), ms);
   }
   /**
-   * Learn ♪ of a decoded phrase: one voice following a pitch line. semi: fractional
-   * semitones above middle Sa (null = silence); attack: a new bow / pluck; tau: glide (s).
+   * Learn ♪ of a decoded phrase: segments from Phrase.segments (semitones above middle Sa),
+   * scheduled on the audio clock. -> AudioEngine.playCurve's handle
    */
-  function playLine(semi, attack, tau) {
+  function playLine(segs, step) {
     clearTimeout(learnOff);
-    if (semi == null) { AudioEngine.noteOff('learn'); return; }
+    AudioEngine.noteOff('learn');
     AudioEngine.ensureRunning();
-    if (attack || AudioEngine.voiceMidi('learn') == null) AudioEngine.noteOn('learn', baseMidi + semi, 0.8);
-    else AudioEngine.setPitch('learn', baseMidi + semi, tau || 0.012);
+    return AudioEngine.playCurve(segs.map(sg => ({ t: sg.t, midi: sg.semi.map(x => baseMidi + x), gain: sg.gain })), step);
   }
   /** byLesson: a lesson borrowing its song's raga (any other change is the player's choice, and stays). */
   function setRaga(key, byLesson) {

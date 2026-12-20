@@ -74,3 +74,44 @@ test('decoded phrases make a lesson: the notation compiles in the raga, both for
   assert.equal(Music.RAGAS.desh.surabhi, 'Desh');
   assert.equal(Music.RAGAS.kharaharapriya.surabhi, 'Kharaharapriya');
 });
+
+test('playback segments: short gaps held over, long gaps end the bow, plucks split at each swara, level from loudness', () => {
+  const seg = (P, pluck) => JSON.parse(JSON.stringify(Phrase.segments(P, pluck)));
+  // a 2-point gap (50 ms) is bridged: one bow, the pitch drawn straight across
+  let s = seg({ step: 25, c: [0, 0, null, null, 300, 300] });
+  assert.equal(s.length, 1);
+  assert.deepEqual(s[0].semi.map(x => Math.round(x * 100) / 100), [0, 0, 1, 2, 3, 3]);
+  assert.deepEqual(s[0].gain, [1, 1, 1, 1, 1, 1]);
+  // 5 points (125 ms) of silence: two bows, the second starting where she starts again
+  s = seg({ step: 25, c: [0, 0, 0, null, null, null, null, null, 700, 700, 700] });
+  assert.equal(s.length, 2);
+  assert.equal(s[1].t, 8 * 0.025);
+  assert.deepEqual(s[0].semi, [0, 0, 0]);
+  // a plucked instrument plucks again where each swara starts
+  s = seg({ step: 25, c: [0, 0, 0, 200, 200, 200], on: [0, 3] }, true);
+  assert.deepEqual(s.map(x => x.t), [0, 0.075]);
+  // her loudness, gently compressed: -10 dB -> -8 dB
+  s = seg({ step: 25, c: [0, 0], v: [0, -10] });
+  assert.ok(Math.abs(s[0].gain[0] - 1) < 1e-9 && Math.abs(s[0].gain[1] - Math.pow(10, -8 / 20)) < 1e-9);
+});
+
+test('decoded phrases carry her loudness alongside the pitch line', () => {
+  const { samples, sr } = sing(196, [[0, 2, 4]]);
+  const tr = Phrase.track(samples, sr);
+  const p = Phrase.transcribe(tr, Phrase.tonic(tr, DESH.map(a => a.semi)), DESH)[0];
+  assert.equal(p.level.length, p.contour.length);
+  const lv = p.level.filter(x => x != null);
+  assert.ok(Math.max(...lv) <= 3 && Math.min(...lv) > -30, lv.join(' '));
+});
+
+test('a phrase that never gets loud (the tanpura in a pause) is left out', () => {
+  const loud = sing(196, [[0, 2, 4]]), soft = sing(196, [[7, 5, 4]]);
+  const all = new Float32Array(loud.samples.length * 2 + soft.samples.length);
+  all.set(loud.samples, 0);
+  all.set(soft.samples.map(x => x * 0.1), loud.samples.length);      // -20 dB: past the line gate, under -14
+  all.set(loud.samples, loud.samples.length + soft.samples.length);
+  const tr = Phrase.track(all, loud.sr), sa = Phrase.tonic(tr, DESH.map(a => a.semi));
+  const semis = o => JSON.parse(JSON.stringify(Phrase.transcribe(tr, sa, DESH, o).map(p => p.notes.map(n => n.semi))));
+  assert.deepEqual(semis(), [[0, 2, 4], [0, 2, 4]]);
+  assert.equal(semis({ phraseMinDb: -99 }).length, 3);
+});
