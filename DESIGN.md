@@ -170,9 +170,8 @@ hand never searches the layout.
      - On Desh, Mohanam and Bhairavi: 10–12 phrases, about 65 held swaras, Sa 197 Hz, off by
        7–29 cents on average, in under a second in a browser.
    - The lesson stores, per line, the notation and the pitch line (`pitch: {step, c, on}`).
-     ♪ plays the pitch line on one voice: noteOn, then `setPitch` every point. Sustained
-     instruments keep one bow per phrase; plucked ones pluck again where each swara starts. It
-     stops after 100 ms of silence.
+     In v0.14 ♪ played the pitch line on one voice: noteOn, then `setPitch` every point from a
+     main-thread timer, stopping after 100 ms of silence. v0.15 replaced this (below).
    - **Lock.** Raga Surabhi's audio is for personal use. The app (`PlayerViewController`)
      sets `JDG_NATIVE.personalBuild` only when its embedded provisioning profile allows
      debugging (`get-task-allow`) and lasts at most 8 days. That is a free Apple ID's 7-day
@@ -188,6 +187,92 @@ hand never searches the layout.
      in a non-personal app. In the personal app, Desh, Mohanam and Bhairavi decode and save as
      lessons, ♪ follows the sung pitch, and stopping silences the violin. A raga whose clip
      fails says so.
+
+20. v0.15: **♪ follows her pitch and her loudness** (the personal Raga Surabhi lessons only).
+   - **The problem.** The user heard the v0.14 ♪ not following her movement well. It sent a new
+     pitch from a main-thread timer every 25 ms (really 30 ms: 25 rounded to whole 10 ms
+     frames), at one volume, and held each swara about 100 ms into her pauses.
+   - **How ♪ plays now** (`Phrase.segments`, `AudioEngine.playCurve`):
+     - The whole line is handed to the audio system before it starts (150 ms ahead), as
+       `setValueCurveAtTime` curves on the sample's playbackRate and on a gain. Nothing on the
+       page (drawing, timers, a slow phone) can delay or smear it.
+     - Each bow is one curve. A gap in her pitch line shorter than 100 ms is drawn straight
+       across (same bow); a longer one ends the bow, and the next starts where she starts again.
+       Plucked instruments pluck again where each swara starts. A sustained sample starts in its
+       steady middle, because her own swell is in the gain curve.
+     - Gain follows her loudness. Each pitch point keeps her level (dB, relative to the
+       90th percentile of her voiced frames); playback compresses it by 0.8 and clamps it to
+       −30..+6 dB.
+     - The track marks and ripples are timed from the audio clock (`h.at + k·step`).
+   - **Decoder changes** (`Phrase`):
+     - The pitch line is kept at every 10 ms frame (`contourMs: 10`), so fast gamakas stay sharp.
+     - **Weak guesses** (`yinWeak: 0.4`, `weakCents: 120`). YIN often finds no clear dip in a
+       fast gamaka or breathy note. It used to give no pitch there, so ♪ fell silent: on Thodi,
+       12.9 s of her singing. Now the deepest dip counts if it is under 0.4 and carries on (within
+       120 cents per 10 ms, spreading both ways) from a sure pitch next to it. That left 3.2 s of
+       gaps. 83–89% of the guesses are within 50 cents of CREPE.
+       - Weak frames feed the pitch line only. Sa, the octave fold, the phrase splits and the
+         held swaras use sure frames only, so the notation stays as it was.
+     - The pitch line has its own gate, −25 dB (`lineGateDb`), so her soft swell and fade are
+       played. The swaras keep −22.
+     - Phrases still split where the sure voice (−22 dB) pauses for 350 ms, as in v0.14. Each
+       line's pitch then reaches out over the softer singing touching its ends, never past
+       halfway to the next line. (Splitting on the −25 dB line first merged three pairs of
+       Thodi lines: soft sound in a pause, some of it the tanpura, joined them.)
+     - A "phrase" that never reaches −14 dB (`phraseMinDb`) is the tanpura heard in a pause, and
+       is dropped. Her phrases peak between −5 and +4 dB. On Thodi two one-swara "P'" lines
+       were the tanpura, one with pitch hopping between 7 and 1916 cents. Thodi now has 12
+       lines (was 14), the other 12 exactly as before; Desh and Shankarabharanam are unchanged.
+     - Lessons decoded with v0.14 still play (no levels, 25 ms points). Decoding again replaces
+       them.
+   - **How it was measured** (in Chromium, scratch scripts, not in the repository):
+     - A Raga Surabhi clip's Signature lesson is decoded in the page. Each line plays with ♪,
+       and an AudioWorklet records everything that goes to the speakers, on the audio thread.
+     - The recording's pitch (YIN) is compared, frame by frame, with her pitch from full CREPE
+       (truth: confidence ≥ 0.5 and within 25 dB of her loud singing). The best lag per line is
+       searched from −150 to +400 ms.
+     - The test ran on Desh, Thodi and Shankarabharanam. The phone was imitated by throttling
+       the CPU four times (Chrome DevTools).
+     - The clips and every number derived from them stayed in the scratchpad and were deleted.
+   - **Results** (cents from her pitch, over the frames where both sound):
+
+     | ♪ | instrument | within 25 c | within 50 c | median | covers her singing | loudness r |
+     |---|---|---|---|---|---|---|
+     | v0.14 | simple tone | 84.4% | 91.2% | 6 c | 94% | 0.14 |
+     | v0.14 | simple tone, CPU 4× slower | 83.8% | 91.2% | 6 c | 94% | 0.14 |
+     | v0.14 | violin | 83.9% | 91.0% | 7 c | 92% | 0.20 |
+     | v0.14 | violin, CPU 4× slower | 83.3% | 90.8% | 7 c | 92% | 0.21 |
+     | v0.14 | mandolin | 82.8% | 88.7% | 6 c | 79% | −0.04 |
+     | v0.15 | simple tone | 91.0% | 95.0% | 4 c | 94% | 0.97 |
+
+     - (The v0.15 violin, mandolin and CPU 4× rows are being measured.)
+     - The loudness r is the correlation between the app's level and hers, per frame.
+     - By her pitch speed: when she moves faster than 20 cents per 10 ms (13% of the
+       time, the gamakas), v0.14 was within 50 cents 70% of the time; v0.15 is within 50
+       cents 90% of the time (simple tone). Slower movement was 95–97% and is now 95–98%.
+     - Delay: the median line lag was 0 ms for both. With the simple tone, v0.14's lines ranged
+       from 10 ms early to 190 ms late; v0.15's from on time to 10 ms late.
+     - Sound while she is silent (simple tone, about 172 s played): v0.14 3.9 s, nearly all of
+       it loud (held over into her pauses); v0.15 4.3 s, of which 1.9 s loud. The rest is her
+       soft fade, which ♪ now follows down.
+     - The 4× CPU throttle did not make v0.14 worse in this test, so the timer is not proven to
+       be what the user heard on the phone. The difference measured is the 10 ms line, the
+       held-over silences and the loudness.
+     - The mandolin covers less of her singing because a plucked note dies away. The violin and
+       the simple tone show the gamakas best.
+   - **CREPE (DDSP's pitch tracker) was tried for the swaras.** The question was whether a
+     better pitch tracker would make the written swaras right.
+     - A numpy CREPE (marl/crepe weights) was tested on 16 Arohanam / Avarohanam clips, whose
+       swaras are known.
+     - Wrong swaras: YIN 27.7%, CREPE tiny 26.2%, CREPE full 25.4% (CREPE with a loudness
+       gate). YIN and full CREPE agree on 98–99% of her voiced frames.
+     - An HMM over swaras, and swara profiles learned from the clips, were no better (about
+       28%).
+     - So the trackers hear the same pitch. The written swaras are wrong because a gamaka's held
+       pitch is often not the swara's own: the voice swings through and past it. That needs a
+       model of each raga's gamakas, not a better tracker, so YIN stays (fast, no model to
+       ship).
+     - The written swaras are a rough guide; ♪ is the reliable part.
 
 ## Code structure
 `index.html` holds every section in order: CONFIG → MUSIC → SONGS → INFERENCE → GESTURES → PHRASE → AUDIO →
