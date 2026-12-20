@@ -244,17 +244,20 @@ hand never searches the layout.
      | v0.14 | violin, CPU 4× slower | 83.3% | 90.8% | 7 c | 92% | 0.21 |
      | v0.14 | mandolin | 82.8% | 88.7% | 6 c | 79% | −0.04 |
      | v0.15 | simple tone | 91.0% | 95.0% | 4 c | 94% | 0.97 |
+     | v0.15 | simple tone, CPU 4× slower | 90.9% | 95.0% | 4 c | 94% | 0.98 |
      | v0.15 | violin | 90.3% | 94.9% | 6 c | 94% | 0.97 |
+     | v0.15 | violin, CPU 4× slower | 90.0% | 94.8% | 6 c | 94% | 0.97 |
      | v0.15 | mandolin | 91.1% | 94.6% | 4 c | 78% | 0.28 |
 
-     - (The v0.15 CPU 4× rows are being measured.)
      - The loudness r is the correlation between the app's level and hers, per frame.
      - By her pitch speed: when she moves faster than 20 cents per 10 ms (about 12% of the
        time, the gamakas), v0.14 was within 50 cents 68–70% of the time; v0.15 is within 50
        cents 89–90% of the time, on all three instruments. Slower movement was 91–97% and is
        now 95–98%.
      - Delay: the median line lag was 0 ms for both. With the simple tone, v0.14's lines ranged
-       from 10 ms early to 190 ms late; v0.15's from on time to 10 ms late.
+       from 10 ms early to 190 ms late; v0.15's from on time to 10 ms late. With the CPU 4×
+       slower, v0.15's lines start 10–40 ms after the tap: the page takes longer to answer
+       it. Within a line nothing can drift, since the whole line is scheduled.
      - Sound while she is silent (simple tone, about 172 s played): v0.14 3.9 s, nearly all of
        it loud (held over into her pauses); v0.15 4.3 s, of which 1.9 s loud. The rest is her
        soft fade, which ♪ now follows down.
@@ -265,6 +268,9 @@ hand never searches the layout.
        follows the pluck's decay more than her loudness (r 0.28). It no longer rings on into
        her pauses: 2.7 s of sound while she is silent, was 13.2 s. The violin and the simple
        tone show the gamakas best.
+   - Tested in the browser with a stand-in for the app: the button is still hidden on the
+     website and in a non-personal app. Desh, Thodi and Shankarabharanam decode in 1–2 s. The
+     swaras light up in time, and stopping ♪ silences the mandolin, violin and simple tone.
    - **CREPE (DDSP's pitch tracker) was tried for the swaras.** The question was whether a
      better pitch tracker would make the written swaras right.
      - A numpy CREPE (marl/crepe weights) was tested on 16 Arohanam / Avarohanam clips, whose
