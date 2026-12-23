@@ -109,7 +109,7 @@ so where it rests is often not the swara's own pitch. The app keeps YIN.
 
 `pyin/` is an earlier first try with librosa's pYIN.
 
-## 3. Playing faster: less delay, no speed limit
+## 3. Fast live playing
 
 The goal: a note should sound the moment the finger gets there, and fast passages and janta
 should come out cleanly. Details are in DESIGN.md (build history v0.1–v0.12, and *Slide
@@ -167,8 +167,8 @@ in the browser, alternating fingers (S R G M …) and janta on one finger (S S R
 
 - The tone, violin and mandolin all played 16 of 16 taps on the right swara at 10, 16.7, 25
   and 40 notes a second.
-- The app itself sets no speed limit. On a phone, the limits are the touch screen's sampling
-  (60–120 Hz) and how cleanly fast touches land in their finger zones.
+- This counted calls to `noteOn` for centered taps with a gap before each new touch. Overlap,
+  slides, audio render times and the player's phone require separate checks.
 - Settings → *Show speed* displays notes a second, the gap between notes and the matching tempo.
 
 **3g. Swishes.** Several swaras crossed in one touch event (a fast swish) play 22 ms apart, in
@@ -178,6 +178,62 @@ order (`e2e/swipe-e2e.cjs`, `swish-split.cjs`).
 `gpu.cjs`). The sharper WebGL water costs about 32 ms of JavaScript per second at 60 fps (3.2%
 of a core), against 22 ms before. Its GPU cost can't be measured here (no real GPU), and is
 estimated to be small on a recent iPhone.
+
+### 3i. Fast taps, slides and lifts
+
+Run from the repository root with Playwright. The script serves local files through
+Playwright routing. Set `JDG_BROWSER=chrome` to use installed Chrome.
+
+```sh
+git show 4c8990e:index.html > /tmp/jdg-before.html
+JDG_HTML=/tmp/jdg-before.html node experiments/e2e/live-play.cjs
+node experiments/e2e/live-play.cjs
+```
+
+The first invocation measures a saved page. The second verifies the checkout with assertions.
+Both use the same calibrated hand, C# Mayamalavagowla and seeded bow offsets. They deliver
+TouchEvents through the stage listeners and render the actual Web Audio graph offline in
+Chromium at 48 kHz. The JS clock and timers are deterministic. Event timestamps have a
+deliberate 205 ms offset. At equal times, a due timer runs before the lift. Water and
+vibration are off. Hardware input delivery, JS execution time, speaker onset and whether the
+player hears separate notes need a phone.
+
+The JSON files in `experiments/work/` contain the input, assignment, recognized gestures,
+audio operations and their times for each phrase. Baseline files start with `baseline-`.
+`ms` is simulated JS time from the phrase start. `audioMs` is the offline audio clock relative
+to that start. A `setPitch` target glides the existing voice. `mixDb` measures RMS of the
+combined signal 6–26 ms after a start. It can include adjacent notes.
+
+| Replay and success criterion | 4c8990e | Patched |
+|---|---|---|
+| Eight centered taps, repeated Sa, Sa/Ri alternating, Sa/Ri with 30% overlap, Sa/Pa with 30% overlap, 17 intervals from 150 to 8 ms, three instruments | 1,632/1,632 on time | 1,632/1,632 on time |
+| Mandolin S R G M, separate moves at 12 ms intervals, lift at 48 ms | S R G at 0, 12, 34 ms | S R G M at 0, 12, 24, 36 ms |
+| The same run, shortest tested gap with all four notes by lift | 15 ms, Ma 14 ms late | 8 ms, Ma on time |
+| Mandolin S to P in 96 ms, 16 different sampling offsets | 3/16 complete | 16/16 complete |
+| Mandolin S to P, shortest duration at which every offset and all slower tests gave five distinct 128-frame start blocks | 106 ms | 80 ms |
+| All four crossings at 50 ms, lift 16 ms later, mandolin | S R at 0, 50 ms | S R P at 0, 50, 66 ms |
+| Same jump, shortest hold for five scheduled notes | 66 ms | 44 ms, last two simultaneous |
+| Same jump, simple tone and violin, first glide target at 50 ms | Ri (62) | Pa (68) |
+| Slide S R G with Ma first reported on lift at 150 ms | 3/4 | 4/4 |
+| Canceled pending flick at 45 ms in wait mode | One unwanted attack | Silent |
+
+For the climb, the finger moves linearly from (300, 300) to (300, 100). The first move
+comes 1–16 ms after touch-down, then every 16 ms until lift. A single offset is used at
+200 ms and longer. At 79 ms one of the 16 patched runs puts two starts in the same block.
+At 50 ms only 4/16 runs retain every intermediate note, and all 16 finish at Pa. A held
+one-event jump still plays S R G M P at 0, 50, 72, 94 and 116 ms. With a quick lift, the
+destination takes priority and unfinished middle steps are discarded. For the simple tone,
+the rendered pitch 40–65 ms after the jump changed from about 293 to 407 Hz on the way to
+Pa (415 Hz), measured by positive zero crossings.
+
+Two other effects can change what a player hears. Two contacts 20 px apart in the same
+Sa zone, with 10 ms overlap, give Sa then Ri under the held-finger rule. The second finger
+claims the nearest free zone. On the first 150 ms repeat test, the violin's initial whole
+bow measured −33 dBFS in the early window, followed by tip strokes at −25 to −21 dBFS.
+The existing Tip setting is a useful comparison for a quiet opening note.
+
+See the [bundled iPhone replay check](../ios/README.md#checking-a-fast-phrase) to inspect
+physical touches with the same app revision.
 
 ## 4. Browser tests (`e2e/`)
 

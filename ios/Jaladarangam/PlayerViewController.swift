@@ -54,6 +54,13 @@ final class PlayerViewController: UIViewController, WKNavigationDelegate, WKScri
         super.viewDidLoad()
         for style in ["light", "medium", "rigid", "soft", "heavy"] { generator(style).prepare() }
         notifier.prepare()
+        #if DEBUG
+        // Opt in via the Run scheme for a reproducible, offline performance test.
+        if ProcessInfo.processInfo.arguments.contains("-JDGLocalReplay") {
+            loadBundled(trace: true)
+            return
+        }
+        #endif
         loadRemote()
     }
 
@@ -62,9 +69,10 @@ final class PlayerViewController: UIViewController, WKNavigationDelegate, WKScri
         webView.load(URLRequest(url: Self.remoteURL, cachePolicy: .reloadRevalidatingCacheData, timeoutInterval: 8))
     }
 
-    private func loadBundled() {
+    private func loadBundled(trace: Bool = false) {
         usingBundled = true
-        webView.load(URLRequest(url: Self.bundledURL))
+        let url = trace ? Self.bundledURL.appending(queryItems: [URLQueryItem(name: "liveTrace", value: "1")]) : Self.bundledURL
+        webView.load(URLRequest(url: url))
     }
 
     // MARK: Full screen, landscape, no accidental system gestures

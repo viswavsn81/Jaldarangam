@@ -93,6 +93,25 @@ switches itself off until that lock is lifted (see *Personal trial lock* below).
 | "Maximum number of apps for free development profiles" | Free accounts allow 3 such apps per phone: delete an old one |
 | No sound | Turn the volume up. The app plays even with the silent switch on |
 
+## Checking a fast phrase
+
+1. In Xcode choose **Product → Scheme → Edit Scheme → Run → Arguments**. Add or enable
+   `-JDGLocalReplay` under **Arguments Passed On Launch**, then run the Debug build with ⌘R.
+   Look for **Tap to begin · Live trace 1**. This loads the HTML and samples bundled in
+   that build. The bundled page has separate storage, so calibrate there if prompted.
+2. Use C# Mayamalavagowla and the default octave strip. Tap Sa eight times, alternate
+   Sa and Ri eight times, then slide from bottom Sa straight to top Pa. Try a quick
+   lift and a held finish. Repeat on simple tone, mandolin and violin after samples load.
+3. In Safari on the Mac, choose **Develop → your iPhone → Jaladarangam**. Inspect
+   `location.href` for `jdg-app://app/index.html?liveTrace=1`. After a phrase, inspect
+   `console.table(window.JDG_trace().slice(-100))`. The trace keeps up to 4,096 events
+   in memory. It also accompanies **Export session** when enabled.
+4. Match touch IDs to assignments, then voice keys to audio starts and pitch targets.
+   For a tap, subtract the touch's `received` from its start's `jsMs` to time JS dispatch.
+   Compare successive `audioSec` values for audio scheduling. Keep `eventMs` on its own
+   clock. For acoustic delay, record the tap and speaker together on a second device.
+   Disable the argument to return to normal online launch.
+
 ## Testing the vibration
 
 In the app: gear → **Feedback → Test vibration**. You should feel a firm tick. Then:

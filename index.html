@@ -2361,6 +2361,20 @@ const Phrase = (() => {
    Instruments: mandolin (synth pluck, or real samples if listed in its
    manifest) and flute (recorded alto flute, sustained while held).
    ===================================================================== */
+// Optional, local-only diagnostics. Keep input timestamps, JS receipt times and
+// Web Audio times in their own clock domains. Read once after playing in Web Inspector.
+const liveTrace = (() => {
+  if (new URLSearchParams(location.search).get('liveTrace') !== '1') return null;
+  const rows = [];
+  window.JDG_trace = () => rows.slice();
+  document.querySelector('#begin .tap').textContent = 'Tap to begin · Live trace 1';
+  return (event, data) => {
+    if (event === 'clear') { rows.length = 0; return; }
+    if (rows.length >= 4096) rows.splice(0, 512);
+    rows.push({ jsMs: performance.now(), event, ...data });
+  };
+})();
+
 const AudioEngine = (() => {
   const A = CONFIG.audio;
   let ctx = null, master = null, limiter = null, voiceBus = null, cueBus = null, droneBus = null;
@@ -2674,11 +2688,13 @@ const AudioEngine = (() => {
     };
   }
   function track(voiceKey, v) {
+    liveTrace?.('start', { voiceKey, midi: v.midi, instrument: v.inst, bow: v.bow, audioSec: ctx.currentTime });
     v.src.onended = () => { try { v.gain.disconnect(); } catch (e) {} if (voices.get(voiceKey) === v) voices.delete(voiceKey); };
     voices.set(voiceKey, v);
     return v;
   }
   function release(v, now, fade) {
+    liveTrace?.('release', { midi: v.midi, audioSec: now, fadeMs: fade * 1000 });
     try {
       v.released = true;
       v.gain.gain.cancelScheduledValues(now);
@@ -2766,6 +2782,7 @@ const AudioEngine = (() => {
     // Every pitch change of a sounding voice is a setTargetAtTime starting now, so none is ever cut
     // mid-ramp (cancelAndHoldAtTime during a setTarget dropped the rate to 0 in Chrome: a gap).
     v.src.playbackRate.setTargetAtTime(to, now, Math.max(0.003, seconds / 3));
+    liveTrace?.('glide', { voiceKey, midi: newMidi, audioSec: now, glideMs: seconds * 1000 });
     // The buffer now plays faster/slower: re-estimate when it ends.
     v.endsAt = now + (v.endsAt - now) * (from / to);
     v.baseRate *= ratio; v.midi = newMidi;
@@ -2789,6 +2806,7 @@ const AudioEngine = (() => {
     const now = ctx.currentTime, from = v.baseRate;
     v.baseRate *= Math.pow(2, (midi - v.midi) / 12); v.midi = midi;
     v.src.playbackRate.setTargetAtTime(v.baseRate * Math.pow(2, v.bend / 12), now, Math.max(0.002, tau));   // from the current pitch (see glide)
+    liveTrace?.('pitch', { voiceKey, midi, audioSec: now, tauMs: tau * 1000 });
     if (isFinite(v.endsAt)) v.endsAt = now + (v.endsAt - now) * (from / v.baseRate);
     return true;
   }
@@ -3141,7 +3159,7 @@ const Log = (() => {
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 10000);
   }
-  function clear() { events = []; try { localStorage.removeItem(KEY); } catch (e) {} }
+  function clear() { events = []; liveTrace?.('clear'); try { localStorage.removeItem(KEY); } catch (e) {} }
 
   return { init() { if (L.persist) load(); }, log, setPersist, exportJSON, clear, get count() { return events.length; }, sessionId };
 })();
@@ -3164,9 +3182,18 @@ const Input = (() => {
       t: ev.timeStamp, source: 'touch',
     };
   }
-  function batch(ev) { const a = []; for (let i = 0; i < ev.changedTouches.length; i++) a.push(fromTouch(ev.changedTouches[i], ev)); return a; }
+  function batch(ev) {
+    const received = performance.now(), points = [];
+    for (let i = 0; i < ev.changedTouches.length; i++) {
+      const p = fromTouch(ev.changedTouches[i], ev);
+      p.received = received;
+      liveTrace?.(ev.type, { id: p.id, x: p.x, y: p.y, eventMs: p.t, received });
+      points.push(p);
+    }
+    return points;
+  }
   function fromPointer(ev) {
-    return { id: 'p' + ev.pointerId, x: ev.clientX, y: ev.clientY, rx: 0, ry: 0, force: ev.pressure || 0, t: ev.timeStamp, source: ev.pointerType };
+    return { id: 'p' + ev.pointerId, x: ev.clientX, y: ev.clientY, rx: 0, ry: 0, force: ev.pressure || 0, t: ev.timeStamp, received: performance.now(), source: ev.pointerType };
   }
 
   function attach(el, h) {
@@ -4340,14 +4367,12 @@ const UI = (() => {
     const li = AudioEngine.latencyInfo();
     const s = lat.samples;
     const med = s.length ? [...s].sort((a, b) => a - b)[s.length >> 1] : null;
-    // iOS Safari's touch timeStamp uses a different clock from performance.now(),
-    // which shows up as a constant ~200 ms. Don't report it as latency.
-    const handler = med == null ? 'n/a' : med > 100 ? "can't measure here (touch clock differs)" : `median ${med.toFixed(1)} ms`;
+    const handler = med == null ? 'n/a' : `median ${med.toFixed(1)} ms`;
     const m = st.model, sh = st.shapes;
     const hs = h => sh && sh[h] ? `${h}: spacing ${sh[h].spacing.toFixed(0)}px${sh[h].thumbOffset ? ', thumb by ' + (sh[h].thumbBy || 'default') : ', no thumb'}` : `${h}: -`;
     el.textContent =
       `audio      ${li.state} @ ${li.sampleRate} Hz, ${li.source}, ${li.voices} sounding\n` +
-      `latency    base ${ms(li.baseLatency)}, output ${ms(li.outputLatency)}, handler ${handler}\n` +
+      `latency    base ${ms(li.baseLatency)}, output ${ms(li.outputLatency)}, JS to note ${handler}\n` +
       `hand       ${sh ? `${sh.lower.handedness}; ${hs('lower')}; ${hs('upper')}` : 'not calibrated'}\n` +
       `model      half ${m ? m.currentHalf : '-'}, phase ${st.phase}, thumb held ${st.thumbDown ? 'yes' : 'no'}\n` +
       `last       ${st.last || '-'}\n` +
@@ -4544,10 +4569,14 @@ const App = (() => {
   /** Audio only: call first, before any other side effect. */
   function sound(entry) {
     const midi = pitchOf(entry);
-    if (midi == null) return false;
+    if (midi == null) {
+      liveTrace?.('skip', { id: entry.id, reason: 'disabled slot', slot: entry.slot });
+      return false;
+    }
     // bow weight from the touch's size against the calibrated finger (fingertip = light, flat finger = heavy)
     const r = Math.max(entry.rx || 0, entry.ry || 0), fr = model && model.fingerRadius;
     AudioEngine.noteOn(entry.voiceKey, midi, 1, { weight: r > 0 && fr > 0 ? r / fr : null });
+    if (entry.received != null) UI.recordLatency(performance.now() - entry.received);
     entry.glided = false;
     // A finger is one string: an earlier touch of the same finger (e.g. still lifting in the other half) lets go of it.
     for (const e of held.values()) if (e !== entry && e.voiceKey === entry.voiceKey) e.voiceKey = null;
@@ -4571,14 +4600,9 @@ const App = (() => {
     const bpm = Math.round(60 * nps / CONFIG.audio.notesPerBeat);
     UI.showTag(`${nps.toFixed(1)} notes a second · ${Math.round(gap)} ms apart · tempo ${bpm} at ${CONFIG.audio.notesPerBeat} a beat · best ${speed.best.toFixed(1)}`);
   }
-  function afterSound(entry, evT) {
+  function afterSound(entry) {
     Feedback.note();
     speedNote(performance.now());
-    if (evT != null) {
-      const now = evT > 1e12 ? Date.now() : performance.now();
-      const d = now - evT;
-      if (d >= 0 && d < 1000) UI.recordLatency(d);
-    }
     UI.ripple(entry.x, entry.y, entry.label);
     lastText = `${entry.finger} -> ${entry.label} (${entry.half}, d=${entry.dist.toFixed(0)}px)`;
     Log.log('note', { id: entry.id, x: Math.round(entry.x), y: Math.round(entry.y), rx: entry.rx, ry: entry.ry,
@@ -4631,21 +4655,23 @@ const App = (() => {
     // 1) audio first for every finger in the batch
     for (let i = 0; i < points.length; i++) {
       const p = points[i], r = res.results[i];
+      liveTrace?.('assigned', { id: p.id, result: r.kind, half: r.half, finger: r.finger,
+        distance: r.dist, waitForFlick: !immediate, voiceKey: r.kind === 'finger' ? 'f:' + r.finger : null });
       if (r.kind === 'finger') {
         const fi = Inference.FINGERS.indexOf(r.finger);
         const octBase = CONFIG.gestures.octaveInput === 'flick' ? 0 : Gestures.stripOctave(r.half, stripSign);
         const entry = {
           id: p.id, kind: 'finger', half: r.half, finger: r.finger, slot: CONFIG.layout.halves[r.half][fi],
           voiceKey: 'f:' + r.finger, tracker: Gestures.start(p), octave: octBase, octBase, jaruSteps: 0, played: false, bend: 0,
-          dist: r.dist, confidence: r.confidence, x: p.x, y: p.y, rx: p.rx, ry: p.ry, t: p.t,
+          dist: r.dist, confidence: r.confidence, x: p.x, y: p.y, rx: p.rx, ry: p.ry,
           geom: geomNow(), startSlot: Music.SLOTS.indexOf(CONFIG.layout.halves[r.half][fi]),
-          tLast: p.t, wallLast: performance.now(), nextZoneAt: 0,
+          tLast: p.t, wallLast: performance.now(), received: p.received,
         };
         entry.hold = { s: entry.startSlot, stopped: true, dir: 0 };   // a fretless glide starts from the swara touched
         held.set(p.id, entry);
         if (jaruKey && thumbJaru(entry)) glided.push(entry);
         else if (immediate) { if (sound(entry)) sounded.push(entry); }
-        else entry.timer = setTimeout(() => { if (!entry.played && held.get(p.id) === entry && sound(entry)) afterSound(entry, null); }, CONFIG.gestures.swipeWindowMs);
+        else entry.timer = setTimeout(() => { if (!entry.played && held.get(p.id) === entry && sound(entry)) afterSound(entry); }, CONFIG.gestures.swipeWindowMs);
       } else if (r.kind === 'thumb') {
         held.set(p.id, { id: p.id, kind: 'thumb', half: r.half, finger: 'thumb', dist: r.dist });
       } else {
@@ -4653,7 +4679,7 @@ const App = (() => {
       }
     }
     // 2) everything else
-    for (const e of sounded) afterSound(e, e.t);
+    for (const e of sounded) afterSound(e);
     for (const e of glided) {
       Feedback.note();
       UI.ripple(e.x, e.y, '⌒' + e.label);
@@ -4690,7 +4716,7 @@ const App = (() => {
       if (!e || e.kind !== 'finger') continue;
       const { tracker, events } = Gestures.update(e.tracker, p, entryOpts(e));
       e.tracker = tracker; e.tLast = p.t; e.wallLast = performance.now(); e.lx = p.x; e.ly = p.y;
-      for (const ev of events) handleGesture(e, ev, p);
+      handleGestures(e, events, p);
       followPitch(e);
       // a toward-flick waits to see whether it becomes a climb; if the finger stops (no more moves), it was a flick
       if (tracker.state === 'pending') armPending(e);
@@ -4709,7 +4735,7 @@ const App = (() => {
     const { tracker, events } = Gestures.resolve(e.tracker, t, entryOpts(e));
     e.tracker = tracker;
     const p = { x: e.lx != null ? e.lx : e.x, y: e.ly != null ? e.ly : e.y, t };
-    for (const ev of events) handleGesture(e, ev, p);
+    handleGestures(e, events, p);
     if (tracker.landAt != null) { clearTimeout(e.landTimer); e.landTimer = setTimeout(() => resolveEntry(e), CONFIG.gestures.landIdleMs + 5); }
     if (tracker.state === 'pending') armPending(e);
     else if (tracker.skip && tracker.skip.k === tracker.k) { clearTimeout(e.dwellTimer); e.dwellTimer = setTimeout(() => resolveEntry(e), Gestures.DEFAULTS.stopMs + 5); }
@@ -4722,17 +4748,38 @@ const App = (() => {
     const r = Music.resolveSlot(CONFIG.music.raga, Music.SLOTS[j], 'disable', dir);
     return r ? r.semi + 12 * (o + e.octave) : null;
   }
-  /**
-   * Swaras passed within one movement event (a fast swish, or the catch-up when
-   * a climb is recognised) are spread fillGapMs apart, in order, so each speaks.
-   * A queued swara is dropped if the finger has lifted meanwhile.
-   */
-  function queueZone(e, ev, p) { queueAfter(e, () => zoneNote(e, ev, p), CONFIG.gestures.fillGapMs); }
-  function queueAfter(e, fn, gap) {
-    const now = performance.now(), at = Math.max(now, e.nextZoneAt || 0);
-    e.nextZoneAt = at + gap;
-    if (at <= now + 1) fn();
-    else setTimeout(() => { if (held.get(e.id) === e) fn(); }, at - now);
+  // Independent moves already have a rhythm. Only space out multiple discrete
+  // steps delivered together. Fretless crossings are labels for one glide.
+  function handleGestures(e, events, p) {
+    let crossed = false;
+    for (const ev of events) {
+      liveTrace?.('gesture', { id: e.id, ...ev });
+      if (ev.type === 'zone' && !contOn(e)) {
+        if (crossed || e.fill?.length) {
+          if (!e.fill) e.fill = [];
+          e.fill.push({ ev, p });
+          liveTrace?.('queued', { id: e.id, slot: ev.slot, depth: e.fill.length });
+          if (e.fill.length === 1) armFill(e);
+          continue;
+        }
+        crossed = true;
+      }
+      if (ev.type === 'land' && e.fill?.length) {
+        e.fill.push({ ev, p });
+        continue;
+      }
+      handleGesture(e, ev, p);
+    }
+  }
+  function armFill(e) {
+    e.fillTimer = setTimeout(() => {
+      if (held.get(e.id) !== e || !e.voiceKey) return;
+      do {
+        const { ev, p } = e.fill.shift();
+        handleGesture(e, ev, p);
+      } while (e.fill[0]?.ev.type === 'land');
+      if (e.fill.length) armFill(e);
+    }, CONFIG.gestures.fillGapMs);
   }
   /** Does a slide landing start a new note on this instrument (CONFIG.gestures.landNote)? */
   function landsAfresh() {
@@ -4824,20 +4871,28 @@ const App = (() => {
       const h = e.hold, d = tr.s - h.s;
       if (!h.stopped && h.dir && d * h.dir >= 0) { h.s = tr.s; return; }     // still finishing the approach
       if (Math.abs(d) <= G.holdSlackSlots) return;
-      releaseHold(e, tr.s);
+      releaseHold(e, h.s);
     }
     const semi = Gestures.fieldPitch(tr.s, anchorsOf(e), G.glideMagnet) + corrAt(e, tr.s);
     AudioEngine.setPitch(e.voiceKey, baseMidi + semi, G.glideSmoothMs / 1000);
   }
   function zoneNote(e, ev, p) {
-    if (!e.played) { clearTimeout(e.timer); if (sound(e)) afterSound(e, null); }
+    if (!e.voiceKey) {
+      liveTrace?.('skip', { id: e.id, slot: ev.slot, reason: 'voice transferred' });
+      return;
+    }
+    if (!e.played) { clearTimeout(e.timer); if (sound(e)) afterSound(e); }
     // sliding onto a swara with two forms: the finger's height there picks it, as for a tap
     const semi = slotSemi(e, ev.slot, slotFormDir(ev.slot, p.x, p.y) || ev.dir);
     if (semi == null) return;
+    // Anchor the correction at the previous resting place, before changing
+    // e.midi. One move can span several swaras.
+    if (e.hold && contOn(e) && !ev.land) releaseHold(e, e.hold.s);
     e.pitchSemi = semi;
     lastSemi = semi;
     e.label = Music.labelOf(CONFIG.music.raga, semi);
     e.midi = baseMidi + semi;
+    liveTrace?.('zone', { id: e.id, slot: ev.slot, midi: e.midi, voiceKey: e.voiceKey });
     slideSound(e, e.midi, ev.stepMs, p, Object.assign({ slot: ev.slot, dir: ev.dir, why: ev.why }, ev.land ? { land: true } : {}));
   }
 
@@ -4856,21 +4911,21 @@ const App = (() => {
         Learn.played(e.pitchSemi, e.id, true);
       } else {
         clearTimeout(e.timer);
-        if (sound(e)) afterSound(e, null);
+        if (sound(e)) afterSound(e);
       }
     } else if (ev.type === 'settle') {
-      if (!e.played) { clearTimeout(e.timer); if (sound(e)) afterSound(e, null); }
+      if (!e.played) { clearTimeout(e.timer); if (sound(e)) afterSound(e); }
     } else if (ev.type === 'jaru') {
-      if (!e.played) { clearTimeout(e.timer); if (sound(e)) afterSound(e, null); }
+      if (!e.played) { clearTimeout(e.timer); if (sound(e)) afterSound(e); }
       e.jaruSteps = ev.steps;
       const midi = pitchOf(e);
       if (midi == null) return;
       e.midi = midi;
       slideSound(e, midi, ev.stepMs, p, { steps: ev.steps });
     } else if (ev.type === 'zone') {
-      queueZone(e, ev, p);
+      zoneNote(e, ev, p);
     } else if (ev.type === 'land') {
-      queueAfter(e, () => landNote(e, p, !!ev.predicted), 0);
+      landNote(e, p, !!ev.predicted);
     } else if (ev.type === 'zone-skip') {
       // a swara the raga skips this way: it sounds only if the finger rests on it
       clearTimeout(e.dwellTimer);
@@ -4902,7 +4957,6 @@ const App = (() => {
       ok = true;
     } else if (art.mode === 'follow') {
       // fretless: the pitch is already following the finger (followPitch); this swara only ticks, shows and counts
-      if (e.hold) releaseHold(e, e.tracker.s != null ? e.tracker.s : info.slot);
       ok = true;
     } else if (art.mode === 'settle') ok = AudioEngine.glide(e.voiceKey, midi, G.landSnapMs / 1000);
     else ok = AudioEngine.glide(e.voiceKey, midi, art.glideMs / 1000);
@@ -4928,7 +4982,7 @@ const App = (() => {
   function releaseAll() {
     const pts = [...Input.live.values()];
     Input.live.clear();
-    if (pts.length) { try { onUp(pts); Surface.up(pts); } catch (err) { console.warn(err); } }
+    if (pts.length) { try { onUp(pts, true); Surface.up(pts); } catch (err) { console.warn(err); } }
     for (const e of held.values()) {
       if (e.kind !== 'finger') continue;
       clearEntryTimers(e);
@@ -4938,24 +4992,57 @@ const App = (() => {
     spaceThumb = false;
   }
 
-  function clearEntryTimers(e) { clearTimeout(e.timer); clearTimeout(e.pendTimer); clearTimeout(e.dwellTimer); clearTimeout(e.landTimer); e.pendTimer = null; }
+  function clearEntryTimers(e) {
+    clearTimeout(e.timer);
+    clearTimeout(e.pendTimer);
+    clearTimeout(e.dwellTimer);
+    clearTimeout(e.landTimer);
+    clearTimeout(e.fillTimer);
+    e.pendTimer = null;
+  }
 
-  function onUp(points) {
+  // A lift can carry the final position of a slide. Never turn a tap's
+  // lift jitter into a new slide, or start a fresh bow on release.
+  function finishSlide(e, p) {
+    if (!e.voiceKey || !e.tracker.sliding || CONFIG.gestures.slideMap !== 'zones') return;
+    const continuous = contOn(e);
+    if (!continuous && AudioEngine.envelopeOf(CONFIG.audio.instrument) !== 'plucked') return;
+    let last = e.fill?.findLast(item => item.ev.type === 'zone');
+    if (p.x !== e.lx || p.y !== e.ly) {
+      const result = Gestures.update(e.tracker, p, entryOpts(e));
+      const ev = result.events.findLast(event => event.type === 'zone' && event.why === 'pass');
+      if (ev || continuous) {
+        e.tracker = result.tracker;
+        e.lx = p.x; e.ly = p.y;
+      }
+      if (ev) last = { ev, p };
+    } else if (!last) {
+      return;
+    }
+    // Give the destination priority over unfinished fill. Nothing fires later.
+    if (last) zoneNote(e, last.ev, last.p);
+    if (continuous) followPitch(e);
+  }
+
+  function onUp(points, cancelled = false) {
     if (phase === 'calibrate') return Calib.up(points);
     for (const p of points) {
       if (octHeld.delete(p.id)) continue;
       const e = held.get(p.id);
       held.delete(p.id);
       if (!e) continue;
-      if (e.kind === 'finger' && e.tracker && e.tracker.state === 'pending') {
+      if (!cancelled && e.kind === 'finger' && e.tracker?.state === 'pending') {
         // lifted while a toward-flick was undecided: it was an octave flick
         const r = Gestures.lift(e.tracker, p.t, entryOpts(e));
         e.tracker = r.tracker;
         for (const ev of r.events) handleGesture(e, ev, p);
       }
-      if (e.kind === 'finger') clearEntryTimers(e);
-      if (e.kind === 'finger' && !e.played) { clearTimeout(e.timer); if (sound(e)) afterSound(e, null); }
       if (e.kind === 'finger') {
+        clearEntryTimers(e);
+        if (e.fill?.length) liveTrace?.('end fill', { id: e.id, reason: !e.voiceKey ? 'voice transferred' : cancelled ? 'cancel' : 'lift',
+          pending: e.fill.filter(item => item.ev.type === 'zone').map(item => item.ev.slot) });
+        if (!cancelled && !e.played && sound(e)) afterSound(e);
+        if (!cancelled && e.played) finishSlide(e, p);
         if (e.voiceKey) AudioEngine.noteOff(e.voiceKey); // flute stops; mandolin rings on
         Log.log('up', { id: e.id, finger: e.finger, swara: e.label, x: Math.round(p.x), y: Math.round(p.y), bend: e.bend ? +e.bend.toFixed(2) : 0 });
       }
@@ -5121,7 +5208,7 @@ const App = (() => {
       lastText = `thumb jaru -> ${entry.label} (${finger}, ${half})`;
       Log.log('jaru', { id: entry.id, finger, swara: entry.label, octave: entry.octave, half, gesture: 'thumb-jaru' });
       Learn.played(entry.pitchSemi, entry.id);
-    } else if (sound(entry)) afterSound(entry, ev.timeStamp);
+    } else if (sound(entry)) afterSound(entry);
     if (prevHalf && prevHalf !== half) Feedback.halfChanged(half);
   }
   function onKeyUp(ev) { if (ev.code === 'Space') spaceThumb = false; }
@@ -5266,6 +5353,7 @@ const App = (() => {
 
   function exportLog() {
     Log.exportJSON({
+      liveTrace: window.JDG_trace?.(),
       settings: Object.fromEntries(PERSISTED.map(k => [k, getPath(k)])),
       screen: { w: innerWidth, h: innerHeight, dpr: window.devicePixelRatio || 1 },
       hand: shapes ? { lower: summarize(shapes.lower), upper: summarize(shapes.upper) } : null,
@@ -5303,7 +5391,7 @@ const App = (() => {
     Input.attach(document.getElementById('stage'), {
       down: pts => { onDown(pts); Surface.down(pts); },
       move: pts => { onMove(pts); Surface.move(pts); },
-      up: pts => { onUp(pts); Surface.up(pts); },
+      up: (pts, ev) => { onUp(pts, ev.type === 'touchcancel' || ev.type === 'pointercancel'); Surface.up(pts); },
       key: onKey, keyup: onKeyUp,
     });
     const beginEl = document.getElementById('begin');

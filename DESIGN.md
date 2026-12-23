@@ -127,9 +127,9 @@ hand never searches the layout.
      last 8 taps of a run it shows notes a second, the gap and the matching tempo.
    - **Speed check** (browser, taps fired at exact times): tone, violin and mandolin played
      16 of 16 taps at 10, 16.7, 25 and 40 notes a second, both alternating fingers and janta
-     on one finger, each on the right swara. The app does not limit speed. On a phone the
-     limits are the touch screen's sampling (60–120 Hz) and how cleanly fast touches land in
-     their finger zones.
+     on one finger, each on the right swara. That test counts note triggers for centered
+     taps. The later [live replay](experiments/README.md#3i-fast-taps-slides-and-lifts)
+     covers overlapping touches, slides and audio scheduling separately.
 
 18. v0.13: **Two forms of one swara, by the upper / lower part of its finger's place**
     (`music.twoForms: 'split'`, default). The direction rule (v0.11) did not fit songs, e.g.
@@ -491,9 +491,11 @@ by finger, so re-striking a finger replaces only that finger's note.
       after getting within 0.25 of its place (corner), or **rests** there (stopped ≥ 140 ms,
       by timer). This is the swipe keyboard's corner/dwell rule.
     - Swaras the raga omits never sound. The note still sounding is not replayed.
-  - **Timing:** steps play as the finger crosses them. Several crossed in one move event
-    (a fast swish, or a climb's catch-up) are spread 22 ms apart, in order. A queued step is
-    dropped if the finger has lifted.
+  - **Timing:** separate moves keep their own rhythm. Multiple discrete steps in a single
+    move (a fast swish or climb catch-up) play in order 22 ms apart. A normal lift during
+    fill gives the plucked destination priority over pending middle steps. A confirmed
+    slide also checks the last position delivered on lift. Cancellation discards the queue.
+    Continuous glides follow the current position directly, including a multi-slot jump.
   - **Octave flick vs climb:**
     - A vertical flick **away** from the other half is an octave flick at once.
     - A flick **toward** it waits. Past 40% of the way to the other row (≈ 80 px on a phone)
@@ -723,7 +725,7 @@ awaits. Other details:
 | Swipe direction | "Up" = toward the top edge of the landscape screen (away from the player) | Natural with the device flat on a table |
 | Bend after lift | Kept | A plucked note decays where it was left |
 | iOS silent switch | `navigator.audioSession.type = 'playback'` where present (**to verify** on device), plus a UI note | May let audio bypass the switch on newer iOS |
-| Handler latency on iOS | Hidden when > 100 ms | iPad showed a constant ~205 ms while play felt instant. Safari's touch `timeStamp` apparently uses another clock (**to verify**) |
+| JS to note | Median from touch listener to return from `noteOn` | Uses `performance.now()` at both ends, including any gesture wait. Event timestamps and Web Audio time stay separate. |
 | Desktop | No calibration; a built-in default hand. `ASDF` / `JKL;` play, Space = thumb | You can't put five fingers on a mouse |
 | Logging persistence | Off by default; in-memory per session; export as JSON | Privacy first; opt-in to keep |
 
