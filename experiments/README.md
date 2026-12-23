@@ -109,7 +109,77 @@ so where it rests is often not the swara's own pitch. The app keeps YIN.
 
 `pyin/` is an earlier first try with librosa's pYIN.
 
-## 3. Browser tests (`e2e/`)
+## 3. Playing faster: less delay, no speed limit
+
+The goal: a note should sound the moment the finger gets there, and fast passages and janta
+should come out cleanly. Details are in DESIGN.md (build history v0.1–v0.12, and *Slide
+landing*).
+
+**3a. Touch-to-sound delay** (v0.1). Measured on an iPad: 2.7 ms base latency plus
+11.1 ms output latency, which felt instant. Safari's touch timestamps use another clock (a
+constant of about 205 ms showed while play felt instant). So the on-screen readout shows only
+the audio output latency there.
+
+**3b. Fast moves to the top half** (v0.2). Fast Sa Ri Ga Ma runs played in the wrong half.
+The half is now chosen by where a touch lands.
+
+**3c. The late note at the end of a slide** (v0.8–0.9; "S N D P: the P comes after a delay").
+
+- The delay after the finger reached Pa had three parts:
+
+  | Part | Delay |
+  |---|---|
+  | the finger still braking | 50–100 ms |
+  | detecting that it had stopped | 30–70 ms |
+  | the new bow's recording swelling to half level | 30–200 ms |
+
+- **Predict the stop.** While a finger brakes, its stop point can be predicted from how fast it
+  is slowing down, and the bow starts then. Simulated smooth swishes S → P. (`sims/lead.mjs`):
+  the bow now comes as the finger reaches Pa, 40 ms (200 ms swish) to 180 ms (700 ms swish)
+  before it stops. This holds for touch screens sending 8 or 16 ms between events.
+- **What prediction must not do.** `sims/corner.mjs`, `corner2.mjs`, `turns.mjs` and
+  `dbg-land.mjs` check that a stroke through a sharp corner is not taken for a stop. A turn
+  back (P D P) does get a bow change; that is the price of not waiting.
+- **Faster stop detection**, as the fallback: 30 ms stopped dead, or 60 ms resting with a little
+  wobble.
+- **A crisp bow change.** The engine measures each recording's swell once, and starts a
+  landing bow at half level with a 12 ms fade-in.
+- Browser tests: `e2e/v8-e2e.cjs`, `v8b-e2e.cjs`, `v8c-e2e.cjs` and `v9-e2e.cjs` (average time
+  from move to sound, landings, fretless glide).
+
+**3d. Slow attacks made playing feel slow** (v0.10). The violin recordings take 5–270 ms to
+reach half level, and the flute 0–100 ms. Every tap played that swell. Now a note reaches half
+level within 15% of the shortest note at the current tempo: at most 50 ms at 90 a minute, 2 a
+beat, and at most 19 ms at 120 a minute, 4 a beat. Test: `e2e/tempo-e2e.cjs`, which also
+measures the real gaps between notes.
+
+**3e. Fast notes and janta never reached full volume on the violin** (v0.10). A violin
+recording takes 150–300 ms to reach full voice. Tip and frog bowing start in the recording's
+steady middle and make their own short bow change.
+
+- Measured on janta S S R R G G M M at 120 a minute, 4 a beat: tip notes reach full voice in
+  about 15 ms, and play about 2 dB louder than starting from the beginning of the bow.
+- Tests: `e2e/bow-e2e.cjs` (each note's level envelope, 5 ms steps) and `e2e/bowpick.cjs`
+  (which bow auto, touch size, landings and the mandolin choose).
+
+**3f. Is there a speed limit?** (v0.12, `e2e/speed-e2e.cjs`). Taps were fired at exact times
+in the browser, alternating fingers (S R G M …) and janta on one finger (S S R R …).
+
+- The tone, violin and mandolin all played 16 of 16 taps on the right swara at 10, 16.7, 25
+  and 40 notes a second.
+- The app itself sets no speed limit. On a phone, the limits are the touch screen's sampling
+  (60–120 Hz) and how cleanly fast touches land in their finger zones.
+- Settings → *Show speed* displays notes a second, the gap between notes and the matching tempo.
+
+**3g. Swishes.** Several swaras crossed in one touch event (a fast swish) play 22 ms apart, in
+order (`e2e/swipe-e2e.cjs`, `swish-split.cjs`).
+
+**3h. The water surface must not slow the app** (v0.5, `sims/perf.cjs`, `perf2.cjs`,
+`gpu.cjs`). The sharper WebGL water costs about 32 ms of JavaScript per second at 60 fps (3.2%
+of a core), against 22 ms before. Its GPU cost can't be measured here (no real GPU), and is
+estimated to be small on a recent iPhone.
+
+## 4. Browser tests (`e2e/`)
 
 These drive the app in Chromium with simulated multi-touch, and fail on any page error. Run
 them after a change, with the repository served on port 8765.
@@ -121,13 +191,14 @@ them after a change, with the repository served on port 8765.
 | `split-e2e.cjs`, `swish-split.cjs` | two-form swaras (Desh N2/N3) by finger height, and in swish phrases |
 | `swipe-e2e.cjs` | slides and swish phrases |
 | `bow-e2e.cjs` | violin bowing: each note's attack |
+| `bowpick.cjs` | which bow (tip, frog, whole) each note gets |
 | `speed-e2e.cjs` | fast taps, alternating fingers and the same finger twice (janta), timed exactly |
 | `tempo-e2e.cjs` | the tempo and settings panel |
 | `raga-e2e.cjs`, `ragas-e2e.cjs` | changing raga, and every Raga Surabhi raga loading |
 | `strip-e2e.cjs` | the octave strip, climbs, and lessons naming the thumb |
 | `v8-e2e.cjs`, `v8b-e2e.cjs`, `v8c-e2e.cjs`, `v9-e2e.cjs` | slide landing and fretless glide |
 
-## 4. Simulations (`sims/`)
+## 5. Simulations (`sims/`)
 
 These run the app's modules in Node, without a browser.
 
