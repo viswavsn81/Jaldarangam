@@ -20,7 +20,7 @@ The screen is split **top / bottom**:
 | **bottom half** (near you) | Sa | Ri | Ga | Ma |
 | **top half** (far) | Pa | Da | Ni | Sa' |
 
-The thumb can be a jaru key (*Thumb = jaru key*), but that is **off by default** for now,
+The thumb can be a jaru key (*Advanced → Playing → Jaru*), but that is **off by default** for now,
 until it is debugged.
 
 **Where a finger lands decides the half**: above the middle line is Pa Da Ni Sa', below is
@@ -29,9 +29,10 @@ between the halves are safe. A faint gliding cue tells you the half changed.
 
 ## How to play (eyes-free)
 
-1. **Tap to begin.** The opening screen shows, with a moving hand, how to rest all four
-   fingers on each half. In Safari, if you hear nothing, flip the ring/silent switch to ring
-   and turn up the volume.
+1. Choose **How to play** to pick your hand, see the two positions and try the eight
+   notes. Choose **Set up hand** to go straight to calibration. With a saved hand,
+   **Start playing** goes straight to the instrument. In Safari, turn up the volume
+   and switch off silent mode if you hear nothing.
 2. **Hand print, two steps (first time only).** Rest your **four fingers** (index, middle,
    ring, little), relaxed and slightly curved, and hold still for about a second.
    - **Step 1:** on the **bottom** half. Each finger you put down plays a soft rising tone. A
@@ -40,7 +41,7 @@ between the halves are safe. A faint gliding cue tells you the half changed.
      you're done.
    - A **soft falling tone** means try again: lift your hand and rest it again. The message on
      screen says why (too few fingers, palm touching, wrong half, fingers bunched).
-   - With *Thumb = jaru key* on, the thumb rests too (five touches).
+   - With *Use thumb for jaru* on, the thumb rests too (five touches).
 3. **Play.** Tap with any finger. Mandolin notes ring on after you lift; flute and violin notes
    sound while your finger stays down.
 4. **Octave: the edge strip, for your other thumb.** A strip runs along the left edge of the
@@ -61,7 +62,7 @@ between the halves are safe. A faint gliding cue tells you the half changed.
      P.). A note already ringing keeps its octave.
    - Fingers never need to flick up or down, so they don't stray into the other half by
      accident. The strip keeps clear of where your hand rests.
-   - Flicking a finger up/down (the earlier way) is still in *Settings → Octave*: *Flick a
+   - Flicking a finger up/down is in *Advanced → Playing → Octave & bend → Octave*. Choose *Flick a
      finger up / down*, or *Both*.
 5. **Sliding a finger: jaru and fast phrases.** A sliding finger plays **every raga swara it
    passes**, over both halves. Think of the two halves as two rows of keys: bottom Sa Ri Ga
@@ -83,9 +84,9 @@ between the halves are safe. A faint gliding cue tells you the half changed.
    - **Violin and flute glide like a fretless string.** Between swaras the pitch follows
      your finger, with no steps. It lingers a little near each swara's place, so a swish
      still says each swara. Where you stop, it lands exactly on a raga swara: stop part way
-     between Ri and Ga and it settles back on Ri. *Settings → Continuous glide: pull toward
-     each swara*: 0 is a pure fretless slide, higher is cleaner phrases. *Between swaras,
-     a slide → Steps from swara to swara* brings back the v0.8 sound.
+     between Ri and Ga and it settles back on Ri. In *Advanced → Playing → Slides*, set
+     *Pull toward swaras* to 0 for a pure fretless slide. *Slide pitch → Steps from
+     swara to swara* brings back the v0.8 sound.
    - **Where a slide comes to rest is a new note.** On the violin, P M G R as one slide is
      one bow for Pa, Ma and Ga gliding on, then a **new bow** on Ri. The app sees your
      finger braking and bows Ri as you arrive, before the finger has quite stopped. On the
@@ -103,7 +104,7 @@ between the halves are safe. A faint gliding cue tells you the half changed.
      toward the other half that stops (or lifts) is an octave flick. Keep going past about
      halfway to the other half and it's a climb. With the strip (default), a move toward the
      other half is always a climb.
-   - *Settings → A slide plays → Fixed steps sideways* brings back the v0.5 slide: sideways
+   - *Advanced → Playing → Slides → A slide plays → Fixed steps sideways* brings back the v0.5 slide: sideways
      only, a fixed distance per swara from where the finger landed.
    - On the mandolin, a slide still plucks or glides swara by swara (it is fretted).
    - **Thumb jaru** is a second way to glide, below.
@@ -115,9 +116,9 @@ between the halves are safe. A faint gliding cue tells you the half changed.
    fretboard. Slide jaru ticks at every raga swara; pitch bend ticks at every semitone.
    - **Android:** vibration.
    - **iPhone:** the system haptic, only if iOS allows it for web pages (see limitations).
-     Press **gear → Feedback → Test vibration** to find out.
+     Press **Advanced → Feedback → Vibration → Test vibration** to find out.
    - **Click sound** (optional, off by default): an audible tick at each fret, for devices
-     with no vibration (iPad). Gear → Feedback → *Virtual frets: click sound*.
+     with no vibration (iPad). Choose *Advanced → Feedback → Audio cues → Click at frets*.
 7. **Pitch bend** (optional, off by default). Hold a finger, then slowly slide it up or down
    to bend the note by up to 2 semitones.
 
@@ -141,7 +142,8 @@ keep playing.
   The gear menu shows progress.
 
 ## Learn a song
-Gear → **Learn a song** → pick a song → **Start lesson**.
+Choose **Beginner → Songs** or **Advanced → Practice → Songs**, pick a song and tap
+**Start lesson**. Editing and importing songs are available in Advanced.
 - The song's swaras run along the top, with the sahitya under them. The current note glows
   gold, and the swaras you have played turn green.
 - Under them, the next note and how to play it, for example **Ga · bottom · ring finger**,
@@ -160,7 +162,7 @@ Gear → **Learn a song** → pick a song → **Start lesson**.
 - Fingers: bottom half Sa Ri Ga Ma, top half Pa Da Ni Sa', index → little. Upper Sa is the
   top little finger. Other upper notes are the same finger with the thumb on the strip's upper
   part; lower notes (such as lower Da) with the thumb on its lower part.
-- Settings: *Octave must match* (off: a note in the wrong octave still counts, so the
+- Advanced → Practice → Lessons includes *Octave must match* (off: a note in the wrong octave still counts, so the
   octaves can come later), *Listen speed* (counts per minute).
 - Songs included (public-domain compositions; notation sources in
   [docs/SONGS.md](docs/SONGS.md)):
@@ -174,7 +176,7 @@ Gear → **Learn a song** → pick a song → **Start lesson**.
   can correct it.
 
 ### How a raga goes (personal trial, iPhone app built in Xcode only)
-- Gear → *Learn a song* → **How this raga goes (Raga Surabhi)**, for the raga you are in.
+- Advanced → Practice → Songs → **How this raga goes (Raga Surabhi)**, for the raga you are in.
 - The iPhone app downloads that raga's *Signature* clip from its ragasurabhi.com page, as Safari
   would when you open the page. The phone reads the sung swaras and saves them as a lesson, one
   line per phrase: **★ Desh: signature (Raga Surabhi)**. Nothing is uploaded, and the clip is
@@ -197,15 +199,29 @@ Gear → **Learn a song** → pick a song → **Start lesson**.
   build signed with a paid developer account, TestFlight or the App Store. Decoded lessons are
   hidden there too. No Raga Surabhi audio or decoded phrases are in this repository.
 
-## Settings (gear, top right)
-- **Tempo:** set how fast you play, as a number (− / + or type it) or by tapping the beat on
-  the big *Tap the beat here* button, and how many notes go in a beat (1–4). Faster tempo =
-  quicker, crisper notes: violin and flute notes speak within 15% of a note's length instead
+## Settings
+
+Tap the gear in the upper corner. **How to play** reopens the illustrated guide.
+New players start in **Beginner** with mandolin, the octave strip, finger guides,
+lower-resolution water and the half-change sound off. Choose **Sound** for instrument,
+volume and raga, **Hand** for guides and calibration, or **Songs** for a lesson.
+
+Players with settings saved by a previous version start in **Advanced**. Choose a
+category, then a group. For example, **Playing → Slides → Articulation** changes how
+a run sounds. Tap the category name to go back. The two modes share your instrument,
+volume, raga, hand, song and log preference. Advanced keeps its own gesture, tuning,
+feedback, practice and display choices while you try Beginner.
+
+### Advanced
+
+- **Practice → Tempo** sets the beat and notes per beat. Use the − and + buttons,
+  enter a number or tap the beat. Faster tempos shorten attacks and glides.
+  Violin and flute notes speak within 15% of a note's length instead
   of the recording's slow swell (up to a quarter second on the violin), and slides glide and
   lifted notes fade within the note. The gear opens as soon as you touch it.
 - **Instrument → Simple tone (instant: for speed practice):** a plain tone that speaks in 3 ms
   and lasts while the finger is held, with nothing from a recording in the way.
-- **Display → Show my speed:** while you play, a label shows your notes a second, the gap
+- **Display → Playing surface → Show notes per second:** while you play, a label shows your notes a second, the gap
   between notes, and what tempo that is, with your best. The app itself plays every tap up to
   at least 40 notes a second (tested), so this shows how fast your hand is going.
 - **Bowing (violin, flute):** where on the bow each note is played.
@@ -216,10 +232,10 @@ Gear → **Learn a song** → pick a song → **Start lesson**.
   - **Auto** (default): tip for quick notes, whole bow otherwise.
   - **By touch:** a fingertip plays at the tip, a flat finger at the frog (if your screen
     reports touch size).
-- **Learn a song:** the song picker and lesson settings above.
+- **Practice → Songs and Lessons** hold the song picker and lesson settings above.
 - **Sound:** instrument, raga, tonic (default C#), volume, drone on/off, drone sound and its volume.
   - **Raga:** the 133 ragas listed on [ragasurabhi.com](https://ragasurabhi.com/carnatic-music/ragas.html),
-    from its arohanam and avarohanam, alphabetically. Type part of a name in *Find a raga* to
+    from its arohanam and avarohanam, alphabetically. Type part of a name in *Search ragas* to
     narrow the list (spellings like Thodi / Todi, Hamsadhwani / Hamsadwani both work).
   - A swara the raga leaves out: its finger plays the next swara up (Hamsadwani's Ma finger
     plays Pa).
@@ -229,13 +245,13 @@ Gear → **Learn a song** → pick a song → **Start lesson**.
     the end of a row works the same way: a short S N S swish below Sa plays N3 if the finger
     goes above Sa's height and N2 if it goes below (Desh). Ragas with one Ni are unchanged. The line is
     the middle of where that finger was calibrated, and it moves with your hand, so repeated
-    high taps don't drag it up. *A swara with two forms* in Settings can instead pick the form
+    high taps don't drag it up. *Sound → Raga & tuning → Two forms* can also pick the form
     by direction (higher going up, lower coming down).
   - The label when the raga changes says which swaras it leaves out, or has two forms.
   - **Tanpura** (default): a recording of a real tanpura, re-tuned to your Sa.
   - **Soft synth Sa–Pa**: the earlier drone.
 - **Playing:**
-  - Thumb = jaru key (on/off) and jaru glide time.
+  - *Jaru* controls the thumb key and glide time.
   - *A slide plays*: the swaras it passes, over both halves (default), or fixed steps
     sideways (v0.5).
   - Sliding a finger: run = each note, hold then slide = jaru (default) / always pluck /
@@ -251,7 +267,7 @@ Gear → **Learn a song** → pick a song → **Start lesson**.
   - Pitch bend, hand, and Mohanam gaps (the Ma/Ni fingers play the next swara, or stay
     silent).
 - **Feedback:** vibration on each note (Android), virtual frets (vibration / click sound), half-change cue, unrecognised-touch tick, cue volume.
-- **Calm:**
+- **Display → Water and Breathing**
   - *Water surface* (on): the screen is dark water; every touch makes ripples, and slides
     leave a wake.
   - *Breathing guide* (off): the whole screen's colour comes in, a warm amber, as you
@@ -259,17 +275,17 @@ Gear → **Learn a song** → pick a song → **Start lesson**.
   - *Breathing speed*: 3–12 breaths per minute (default 6).
   - *Breathing colour strength*: 20–100% (default 70%).
   - *Show "breathe in / out"* (on): the words in the middle of the screen.
-  - *Sharp water* (on): the water is drawn at the screen's full sharpness. Turn it off for
+  - *Full resolution* (on in Advanced): the water is drawn at the screen's full sharpness. Turn it off for
     the lighter, softer surface (see DESIGN.md for the cost of each).
 - **Display:**
   - *Eyes-free* (default): dark, a faint line between the halves.
   - *Visual*: soft ripples labelled with the swara; ⌒ marks a jaru.
-  - *Show finger zones*: where the instrument thinks your fingers are.
+  - *Show finger guides* marks the lower notes in gold and upper notes in teal.
   - *Dim*: only a faint gear.
-  - *Debug overlay*: touches, inferred finger, zones, gestures, latency.
-- **Hand & screen:** Recalibrate, Fullscreen (Android/desktop; on iPhone use
-  Share → Add to Home Screen), Play arohanam (sound check).
-- **Play data:** Export session (JSON), Clear data, keep the log between visits.
+- **Playing → Hand setup** lets you recalibrate. **Display → Playing surface** has
+  fullscreen for supported browsers. On iPhone use Share → Add to Home Screen.
+- **Data → Diagnostics** shows touches, inferred finger, zones, gestures and latency.
+- **Data → Play log** controls session export (JSON), clearing data and keeping logs between visits.
 
 ## Play data
 Every touch is logged **only on this device**: time, position, contact size, inferred

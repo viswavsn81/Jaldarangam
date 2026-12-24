@@ -29,6 +29,9 @@ const { chromium } = require('playwright');
     if (await page.evaluate(() => !document.getElementById('menu').hidden)) { await page.evaluate(() => document.getElementById('btnClose').click()); await wait(100); }
   }
   await down(g[0] + 32, g[1] + 32, 901); await up(901); await wait(200);
+  await page.click('[data-mode="advanced"]');
+  await page.click('[data-category="Practice"]');
+  await page.click('[data-group="Tempo"]');
   console.log('tempo info:', await page.evaluate(() => document.getElementById('tempoInfo').textContent));
   // tap tempo at 120 bpm
   const tb = await page.evaluate(() => { const r = document.getElementById('btnTap').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; });

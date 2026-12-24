@@ -50,6 +50,7 @@ const { chromium } = require('playwright');
   await up(109); await up(6); await wait(150); await got('strip LOW + climb Sa->Pa: lower S R G M P');
   // lesson: words name the thumb
   await page.click('#gear'); await wait(200);
+  await page.click('[data-category="Songs"]');
   await page.selectOption('#songSel', 'ninnukori-mohanam');
   await page.click('#btnLearn'); await wait(400);
   let found = '';

@@ -4,6 +4,12 @@ const fs = require('fs');
 const SP = WORK + '';
 const CLIPS = Object.fromEntries(['desh', 'thodi', 'shankarabaranam'].map(r => [`https://ragasurabhi.com/carnatic-music-mp3/raga-${r}-signature.mp3`, r]));
 const fake = personal => () => {};
+async function showSongs(page) {
+  await page.click('#gear');
+  await page.click('[data-mode="advanced"]');
+  await page.click('[data-category="Practice"]');
+  await page.click('[data-group="Songs"]');
+}
 (async () => {
   const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
   async function open(mode) {
@@ -52,7 +58,7 @@ const fake = personal => () => {};
   }
   for (const mode of ['web', 'app']) {
     const { ctx, page, errs, wait } = await open(mode);
-    await page.click('#gear'); await wait(200);
+    await showSongs(page);
     console.log(mode, 'phase', await page.evaluate(() => App.state().phase), 'sigBox hidden:', await page.evaluate(() => sigBox.hidden), 'onClip defined:', await page.evaluate(() => typeof window.JDG_onClip));
     console.log(mode, 'errors', errs);
     await ctx.close();
@@ -60,7 +66,7 @@ const fake = personal => () => {};
   const { ctx, page, errs, wait } = await open('personal');
   for (const raga of ['desh', 'thodi', 'shankarabharanam']) {
     await page.evaluate(k => App.setRaga(k), raga);
-    if (await page.evaluate(() => document.getElementById('menu').hidden)) { await page.click('#gear'); await wait(200); }
+    if (await page.evaluate(() => document.getElementById('menu').hidden)) await showSongs(page);
     console.log(raga, 'sigBox hidden:', await page.evaluate(() => sigBox.hidden));
     await page.click('#btnSig');
     const t0 = Date.now();
@@ -101,7 +107,7 @@ const fake = personal => () => {};
   await page.click('#lsExit');
   // a raga with no clip on the stub
   await page.evaluate(() => App.setRaga('abheri'));
-  await page.click('#gear'); await wait(200);
+  await showSongs(page);
   await page.click('#btnSig');
   await page.waitForFunction(() => !btnSig.disabled, null, { timeout: 60000 });
   console.log('abheri:', await page.evaluate(() => sigInfo.textContent), await page.evaluate(() => __msgs.filter(m => m.kind === 'clip').pop().url));

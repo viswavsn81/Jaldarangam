@@ -250,6 +250,7 @@ them after a change, with the repository served on port 8765.
 | `bowpick.cjs` | which bow (tip, frog, whole) each note gets |
 | `speed-e2e.cjs` | fast taps, alternating fingers and the same finger twice (janta), timed exactly |
 | `tempo-e2e.cjs` | the tempo and settings panel |
+| `guide-e2e.cjs` | tutorial pitches, hand setup, saved settings and all Advanced controls. Run `JDG_BROWSER=chrome node experiments/e2e/guide-e2e.cjs` from the repo root, no server needed. |
 | `raga-e2e.cjs`, `ragas-e2e.cjs` | changing raga, and every Raga Surabhi raga loading |
 | `strip-e2e.cjs` | the octave strip, climbs, and lessons naming the thumb |
 | `v8-e2e.cjs`, `v8b-e2e.cjs`, `v8c-e2e.cjs`, `v9-e2e.cjs` | slide landing and fretless glide |

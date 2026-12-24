@@ -19,6 +19,7 @@ const SP = WORK + '';
   await touch('touchStart', hand(430, 97).map(([x, y], i) => [x, y, 30 + i])); await wait(1300); await touch('touchEnd', []); await wait(2600);
   console.log('phase', await page.evaluate(() => App.state().phase));
   await page.click('#gear'); await wait(200);
+  await page.click('[data-category="Songs"]');
   await page.screenshot({ path: SP + 'L-menu.png' });
   await page.selectOption('#songSel', 'sri-gananatha');
   await page.click('#btnLearn'); await wait(400);
@@ -57,6 +58,9 @@ const SP = WORK + '';
   console.log('after listen', await txt());
   // editor with a pasted page (local test only)
   await page.click('#gear'); await wait(150);
+  await page.click('[data-mode="advanced"]');
+  await page.click('[data-category="Practice"]');
+  await page.click('[data-group="Songs"]');
   await page.click('#btnSongAdd'); await wait(200);
   await page.fill('#edText', fs.readFileSync(SP + 'web/tatvamariya.paste.txt', 'utf8'));
   await wait(200);
@@ -69,6 +73,8 @@ const SP = WORK + '';
   await page.screenshot({ path: SP + 'L-pasted.png' });
   // edit a copy of the varnam
   await page.click('#gear'); await wait(150);
+  await page.click('[data-category="Practice"]');
+  await page.click('[data-group="Songs"]');
   await page.selectOption('#songSel', 'ninnukori-mohanam');
   await page.click('#btnSongEdit'); await wait(200);
   console.log('copy text starts', (await page.inputValue('#edText')).slice(0, 160));

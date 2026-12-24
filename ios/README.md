@@ -97,7 +97,7 @@ switches itself off until that lock is lifted (see *Personal trial lock* below).
 
 1. In Xcode choose **Product → Scheme → Edit Scheme → Run → Arguments**. Add or enable
    `-JDGLocalReplay` under **Arguments Passed On Launch**, then run the Debug build with ⌘R.
-   Look for **Tap to begin · Live trace 1**. This loads the HTML and samples bundled in
+   Look for **Live trace 1** below the opening buttons. This loads the HTML and samples bundled in
    that build. The bundled page has separate storage, so calibrate there if prompted.
 2. Use C# Mayamalavagowla and the default octave strip. Tap Sa eight times, alternate
    Sa and Ri eight times, then slide from bottom Sa straight to top Pa. Try a quick
@@ -105,7 +105,7 @@ switches itself off until that lock is lifted (see *Personal trial lock* below).
 3. In Safari on the Mac, choose **Develop → your iPhone → Jaladarangam**. Inspect
    `location.href` for `jdg-app://app/index.html?liveTrace=1`. After a phrase, inspect
    `console.table(window.JDG_trace().slice(-100))`. The trace keeps up to 4,096 events
-   in memory. It also accompanies **Export session** when enabled.
+   in memory. It also accompanies **Advanced → Data → Play log → Export session** when enabled.
 4. Match touch IDs to assignments, then voice keys to audio starts and pitch targets.
    For a tap, subtract the touch's `received` from its start's `jsMs` to time JS dispatch.
    Compare successive `audioSec` values for audio scheduling. Keep `eventMs` on its own
@@ -114,11 +114,11 @@ switches itself off until that lock is lifted (see *Personal trial lock* below).
 
 ## Testing the vibration
 
-In the app: gear → **Feedback → Test vibration**. You should feel a firm tick. Then:
+Tap the gear and choose **Advanced → Feedback → Vibration → Test vibration**. You should feel a firm tick.
 1. Calibrate.
 2. Hold a finger and slide sideways. Each swara passed ticks, and Sa and Pa tick a little
    stronger.
-3. Turn ticks on/off with *Virtual frets: vibration*, and the per-note tap with *Vibrate on
+3. Turn ticks on/off with *Vibrate at frets*, and the per-note tap with *Vibrate on
    each note*.
 
 ## How it works (for later changes)

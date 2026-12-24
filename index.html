@@ -39,7 +39,7 @@ html, body {
 #viz { position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; }
 #divider {
   position: absolute; left: 6%; right: 6%; top: 50%; height: 1px;
-  background: var(--line); pointer-events: none;
+  background: linear-gradient(90deg, transparent, #81b9ac59, transparent); pointer-events: none;
 }
 body.dim #divider { display: none; }
 .screen {
@@ -49,62 +49,138 @@ body.dim #divider { display: none; }
 }
 .screen[hidden] { display: none; }
 #water { position: absolute; display: block; pointer-events: none; image-rendering: auto; }
-#begin { padding: max(14px, env(safe-area-inset-top)) max(24px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left)); }
-#begin .guide { display: flex; align-items: center; gap: clamp(16px, 4vw, 44px); width: 100%; max-width: 980px; }
-#begin .art { flex: 0 0 auto; width: min(42vw, 420px); }
-#begin svg { width: 100%; height: auto; overflow: visible; display: block; }
-#begin svg .dev { fill: #07090c; stroke: rgba(185,180,168,0.3); stroke-width: 1.5; }
-#begin svg .mid { stroke: rgba(185,180,168,0.18); stroke-width: 1; stroke-dasharray: 4 5; }
-#begin svg .half { fill: rgba(185,180,168,0.35); font-size: 11px; letter-spacing: 0.04em; }
-#begin svg .palm { fill: rgba(185,180,168,0.07); stroke: rgba(185,180,168,0.12); }
-#begin svg .finger { stroke: rgba(185,180,168,0.16); stroke-width: 15; stroke-linecap: round; }
-#begin svg .dot { fill: #c9a86a; opacity: 0; }
-#begin svg .ring { fill: none; stroke: #c9a86a; stroke-width: 1.2; opacity: 0; }
-#begin svg .lbl { fill: #e0c98f; font-size: 13px; font-weight: 500; opacity: 0; }
-#guideCap { text-align: center; color: var(--fg-dim); font-size: 12px; margin-top: 8px; min-height: 1.4em; }
-#begin .steps { flex: 1 1 auto; text-align: left; min-width: 0; }
-#begin h1 { font-weight: 300; letter-spacing: 0.12em; font-size: 24px; margin: 0 0 6px; color: var(--accent); }
-#begin ol { margin: 0; padding-left: 1.2em; font-size: 14px; color: var(--fg); }
-#begin li { margin: 3px 0; }
-#begin li b { color: #e0c98f; font-weight: 500; }
-#begin .tap { font-size: 18px; font-weight: 300; margin: 10px 0 4px; color: var(--accent); animation: pulse 2.4s ease-in-out infinite; }
-@keyframes pulse { 50% { opacity: 0.45; } }
-#begin p { margin: 2px 0; color: var(--fg-dim); font-size: 12px; }
-#begin #dataNote { color: var(--fg); }
-@media (max-height: 430px) {
-  #begin h1 { font-size: 19px; margin-bottom: 2px; }
-  #begin ol { font-size: 12.5px; line-height: 1.32; }
-  #begin li { margin: 1px 0; }
-  #begin .tap { font-size: 16px; margin-top: 6px; }
-  #begin p { font-size: 11px; }
-  #guideCap { font-size: 11px; }
+body.guided #viz { background: linear-gradient(#0b5a5942, #0a1d211a 50%, #7649192b); }
+/* The teaching surface and the instrument share a water and brass palette. */
+:root {
+  --paper: #f2f4eb;
+  --muted: #a4bcba;
+  --brass: #f6d196;
+  --aqua: #93e4d7;
+  --rule: rgba(187,222,213,.15);
+  --safe-l: max(20px, env(safe-area-inset-left));
+  --safe-r: max(20px, env(safe-area-inset-right));
 }
-#menu .val { margin-left: auto; color: var(--fg-dim); font-size: 12px; }
-#rotate { z-index: 30; display: none; }
+button, input, select { font: inherit; }
+button { cursor: pointer; }
+button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--aqua); outline-offset: 2px; }
+#begin, #menu {
+  color: var(--paper);
+  background: radial-gradient(ellipse at 74% 45%, #10373c 0%, #081f25 43%, #051318 86%);
+  padding: max(10px, env(safe-area-inset-top)) var(--safe-r) max(12px, env(safe-area-inset-bottom)) var(--safe-l);
+}
+#begin { overflow: hidden; text-align: left; isolation: isolate; }
+#begin::before {
+  content: ""; position: absolute; inset: -90%; z-index: -1; pointer-events: none;
+  background: repeating-radial-gradient(ellipse 44% 34% at 58% 57%, transparent 0 25px, #75d3c117 26px, transparent 27px 35px);
+  transform: rotate(-19deg);
+  mask-image: radial-gradient(ellipse 22% 24% at 58% 57%, black, transparent);
+  -webkit-mask-image: radial-gradient(ellipse 22% 24% at 58% 57%, black, transparent);
+}
+#begin [hidden], #menu[hidden], #menu [hidden] { display: none !important; }
+.guide {
+  display: grid; grid-template-columns: 46% 51%; justify-content: space-between;
+  width: min(100%, 1080px, 238vh); padding: 0 2.5%; align-items: center;
+}
+.guide-copy { position: relative; z-index: 1; }
+.emblem { display: block; width: clamp(49px, 7.5vw, 76px); color: var(--brass); margin-bottom: clamp(10px, 4vh, 24px); }
+.guide h1, .guide h2, #menu h2 {
+  font-family: "Iowan Old Style", Georgia, "Times New Roman", serif; font-weight: 400;
+  margin: 0; line-height: 1.08; letter-spacing: -.036em;
+}
+.guide h1 { font-size: clamp(34px, 6.3vw, 75px); }
+.guide h2 { font-size: clamp(28px, 4.4vw, 52px); }
+.guide p { font-size: clamp(15px, 2vw, 21px); line-height: 1.45; max-width: 36ch; color: #bfd3ce; margin: 10px 0 0; }
+.guide small { display: block; color: var(--muted); font-size: 12px; margin-top: 8px; }
+#loadStatus:empty { display: none; }
+.actions, .tour-head, .switcher { display: flex; align-items: center; gap: 8px; }
+.actions { margin-top: clamp(16px, 6vh, 38px); }
+.guide button, #menu button {
+  background: transparent; color: inherit; border-radius: 13px; font-size: 15px; border: 0; font-weight: 500;
+  padding: 9px 16px; min-height: 44px; touch-action: manipulation;
+}
+.guide button:active, #menu button:active { background: #ffffff17; }
+.guide button.primary, #menu button.primary {
+  background: var(--brass); color: #152321; font-weight: 600; padding: 10px 18px;
+}
+.guide button.primary:active, #menu button.primary:active { background: #ffdcae; }
+#playNow { display: flex; align-items: center; gap: 14px; }
+#playNow span + span { font-size: 19px; line-height: 1; }
+#tourStart, #tourBack { border: 1px solid #b6d8ce50; }
+.tour-head { justify-content: space-between; max-width: 330px; margin-bottom: 6px; }
+#progress, #calibStage { font-weight: 600; font-size: 12px; letter-spacing: .12em; color: var(--aqua); text-transform: uppercase; }
+#tourClose { font-size: 24px; line-height: 1; padding: 0; width: 44px; color: var(--muted); }
+#tour .actions { margin-top: clamp(12px, 4vh, 25px); }
+.art { width: 100%; position: relative; transform: translateY(-7%); font-size: clamp(13px, 1.95vw, 22px); }
+#guideSvg { width: 100%; display: block; overflow: visible; }
+#guideHand { transform: translate(24px, 112px) scale(1, .79); transition: transform .5s ease, opacity .3s; }
+#activeHalf { transition: transform .5s ease; }
+.art.upper #guideHand { transform: translate(24px, 12px) scale(1, .79); }
+.art.upper #activeHalf { transform: translateY(-100px); }
+.art.left #guideSvg { transform: scaleX(-1); }
+#guideNotes { position: absolute; inset: 0; }
+#guideNotes .swara {
+  position: absolute; transform: translate(-50%, -50%); display: grid; place-items: center;
+  width: 9.2%; aspect-ratio: 1; padding: 0; min-height: 0; border-radius: 50%; font: 500 1em Georgia, serif;
+  color: #bbebe1; border: 1px solid #86d7c677; background: #123238;
+}
+#guideNotes .active {
+  color: #33230e; background: var(--brass); border: 1px solid #fff1bf;
+  box-shadow: 0 0 0 4px #ffb96223, 0 0 18px #ffbd603d;
+}
+.swara.active::before {
+  content: ""; position: absolute; inset: -6%; border-radius: inherit; pointer-events: none;
+  border: 1px solid var(--brass); animation: teachRipple 2.8s infinite ease-out; animation-delay: var(--delay);
+}
+@keyframes teachRipple { from { opacity: .75; transform: scale(1); } 65%, to { opacity: 0; transform: scale(1.9); } }
+.art.interactive #guideHand, .art.interactive #activeHalf { opacity: 0; }
+#guideNotes button.swara { width: 13.5%; min-width: 40px; }
+#guideNotes button.lower { background: #332e22; color: var(--brass); border-color: #edbf7ba6; }
+#guideNotes button:disabled { opacity: .5; }
+#guideNotes button.swara:active, #guideNotes button.played { background: var(--brass); color: #33230e; }
+.switcher { border: 1px solid var(--rule); border-radius: 13px; background: #020e1299; padding: 3px; gap: 2px; width: fit-content; }
+#chooseHand { margin-top: 14px; }
+#begin .switcher button, #menu .switcher button { font-size: 14px; border-radius: 10px; padding: 6px 15px; color: var(--muted); }
+#begin .switcher [aria-pressed=true], #menu .switcher [aria-pressed=true] { color: #defff8; background: #23494b; }
+@media (max-width: 740px), (max-height: 350px) {
+  .guide { padding: 0; grid-template-columns: 48% 49%; }
+  .guide h1 { font-size: 6.3vw; }
+  .guide p { font-size: 14px; }
+  .guide .actions button { padding: 8px 11px; font-size: 14px; }
+  #playNow { gap: 5px; }
+  .tour-head { margin-bottom: 0; }
+  #chooseHand { margin-top: 8px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #guideHand, #activeHalf { transition: none; }
+  .swara.active::before { animation: none; }
+}
+
+#rotate { z-index: 30; display: none; background: radial-gradient(ellipse at 50% 40%, #11393e, #051318); color: var(--paper); font: 26px Georgia, serif; }
 @media (orientation: portrait) { #rotate { display: flex; } }
-#rotate .icon { font-size: 40px; margin-bottom: 12px; transform: rotate(90deg); }
+#rotate svg { width: 112px; margin-bottom: 24px; color: var(--brass); }
 
 #calib {
   position: fixed; z-index: 8; left: 0; right: 0; bottom: 10%;
-  text-align: center; color: var(--fg-dim); font-size: 15px; font-weight: 300;
+  text-align: center; color: var(--paper); font: 400 clamp(20px, 3.2vw, 34px)/1.22 Georgia, serif;
   pointer-events: none; padding: 0 10%;
 }
 #calib.top { bottom: auto; top: 10%; }
 #ragaTag {
   position: fixed; z-index: 8; left: 12%; right: 12%; top: calc(env(safe-area-inset-top, 0px) + 12px);
-  text-align: center; color: var(--fg-dim); font-size: 14px; font-weight: 300;
+  text-align: center; color: var(--muted); font-size: 14px; font-weight: 400;
   pointer-events: none; opacity: 0; transition: opacity 0.8s;
 }
 #ragaTag.on { opacity: 0.9; }
 #calib[hidden] { display: none; }
-#calib .count { display: block; font-size: 13px; margin-top: 6px; opacity: 0.7; }
+#calibStage { display: block; margin-bottom: 8px; font-family: -apple-system, sans-serif; }
+#calib .count { display: block; font: 15px/1.3 -apple-system, sans-serif; margin-top: 8px; color: var(--muted); }
 
 #gear {
   /* a 64 px target (Apple asks for at least 44): the glyph sits in a visible ring inside it */
   position: fixed; z-index: 10; top: max(2px, env(safe-area-inset-top)); right: max(2px, env(safe-area-inset-right));
   width: 64px; height: 64px; border: 0; padding: 0; background: transparent;
   display: flex; align-items: center; justify-content: center;
-  color: var(--fg-dim); opacity: 0.55; font-size: 26px; line-height: 1;
+  color: var(--brass); opacity: 0.85; font-size: 26px; line-height: 1;
   touch-action: manipulation; -webkit-tap-highlight-color: transparent;
 }
 #gear span { display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 50%;
@@ -112,28 +188,83 @@ body.dim #divider { display: none; }
 #gear.press span { background: rgba(255,217,138,0.25); }
 body.dim #gear { opacity: 0.25; font-size: 22px; }
 #menu {
-  position: fixed; z-index: 15; top: 0; right: 0; bottom: 0; width: min(400px, 75vw);
-  background: rgba(10, 10, 12, 0.97); border-left: 1px solid var(--line);
-  padding: max(14px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 14px 16px;
-  overflow-y: auto; touch-action: pan-y; -webkit-overflow-scrolling: touch;
+  position: fixed; inset: 0; z-index: 15; display: flex; flex-direction: column;
+  font-size: 15px; color-scheme: dark;
 }
-#menu[hidden] { display: none; }
-#menu h2 { font-size: 14px; font-weight: 500; letter-spacing: 0.1em; margin: 2px 0 4px; color: var(--accent); }
-#menu h3 { font-size: 11px; font-weight: 500; letter-spacing: 0.12em; text-transform: uppercase; margin: 16px 0 2px; color: var(--fg-dim); }
-#menu label.row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--line); }
-#menu select, #menu input[type=range] { max-width: 55%; }
-#menu select { background: #141417; color: var(--fg); border: 1px solid #2a2a2e; border-radius: 6px; padding: 4px 6px; font-size: 14px; }
-#menu input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--accent); }
-#menu button { background: #18181b; color: var(--fg); border: 1px solid #2a2a2e; border-radius: 8px; padding: 8px 12px; margin: 10px 8px 0 0; font-size: 14px; }
-#menu .note { color: var(--fg-dim); font-size: 12px; margin-top: 10px; }
-#menu .findrow { padding: 8px 0 0; }
-#menu input.find { width: 100%; box-sizing: border-box; height: 36px; font-size: 15px; padding: 4px 10px; background: #141417; color: var(--fg); border: 1px solid #2a2a2e; border-radius: 8px; }
-#menu .tempoRow { display: flex; align-items: center; justify-content: space-between; padding: 7px 0; border-bottom: 1px solid var(--line); }
+#menu header, .panels { width: min(100%, 1000px); margin: 0 auto; }
+#menu header {
+  display: flex; align-items: center; justify-content: space-between; padding-bottom: 10px;
+  border-bottom: 1px solid var(--rule);
+}
+#menu h2 { font-size: 30px; }
+#menu .panels { display: grid; grid-template-columns: 26% 1fr; flex: 1; min-height: 0; }
+#menu nav, #detail { overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; padding: 12px 0; }
+#menu nav { border-right: 1px solid var(--rule); padding-right: clamp(10px, 2vw, 28px); }
+#menu nav button {
+  display: flex; align-items: center; width: 100%; min-height: 44px;
+  gap: 11px; padding: 8px 12px; color: #b9d0cd; text-align: left;
+}
+#menu nav button[aria-current=true] { background: #244443; color: #fff0d2; }
+#menu nav button[aria-current=true] svg { color: var(--brass); }
+#menu nav svg, #showGuide span { width: 20px; height: 20px; color: var(--aqua); }
+#menu nav svg { stroke: currentColor; stroke-width: 1.6; fill: none; stroke-linejoin: round; stroke-linecap: round; }
+#menu .menu-actions, #menu #showGuide { display: flex; align-items: center; gap: 8px; }
+#menu #showGuide { color: var(--aqua); padding: 0 10px; min-width: 44px; justify-content: center; }
+#showGuide span { border: 1.5px solid; border-radius: 50%; display: grid; place-content: center; font-size: 13px; }
+#showGuide b { font-weight: 500; font-size: 14px; }
+@media (max-width: 620px) { #showGuide b { display: none; } }
+#detail { padding-left: clamp(16px, 3.5vw, 54px); padding-right: 6px; }
+.panel-head { display: flex; align-items: center; min-height: 34px; gap: 12px; }
+#menu h3 { color: var(--brass); font-size: 19px; font-weight: 500; margin: 0; }
+#menu #goBack { color: var(--aqua); padding: 0 12px 0 0; border-radius: 0; }
+#menu #goBack::after { content: "/"; color: #82a09c; margin-left: 16px; }
+#menu #groups button {
+  width: 100%; text-align: left; display: grid; grid-template-columns: 1fr auto;
+  padding: 11px 4px; border-bottom: 1px solid var(--rule); border-radius: 0; font-size: 16px;
+}
+#groups button::after { content: "›"; font: 26px/1 Georgia, serif; color: var(--aqua); grid-area: 1/2/3; align-self: center; }
+#groups small, #menu .note { font-size: 13px; color: var(--muted); font-weight: 400; }
+#menu .note { margin: 10px 0 4px; }
+#menu .note:empty, #menu.basic .advanced-only { display: none; }
+#menu .row {
+  display: flex; align-items: center; justify-content: space-between; min-height: 54px;
+  gap: 10px; padding: 5px 0; border-bottom: 1px solid var(--rule);
+}
+#menu .val { margin-left: auto; font-size: 13px; color: var(--aqua); }
+#menu select, #menu input:not([type=checkbox],[type=range]) {
+  min-width: 0; height: 44px; padding: 0 9px; font-size: 16px; border: 1px solid #83b6b44a;
+  color: var(--paper); background: #102c31; border-radius: 10px; user-select: text; -webkit-user-select: text;
+}
+#menu select { width: 59%; text-overflow: ellipsis; }
+#menu .searchable { display: grid; grid-template-columns: 41% minmax(0,1fr); align-items: center; }
+#menu .searchable label { min-width: 0; font-size: 0; gap: 0; }
+#menu .searchable select { width: 100%; }
+#menu input.find { width: calc(100% - 10px); }
+#menu input::placeholder { color: #a8bfbc; }
+#menu input[type=range] { width: 47%; min-width: 90px; height: 36px; margin: 0; accent-color: var(--aqua); }
+#menu input[type=checkbox] {
+  -webkit-appearance: none; appearance: none; flex: 0 0 46px; height: 28px; margin: 0; background: #446267;
+  border: 0; border-radius: 20px; padding: 4px; cursor: pointer;
+}
+#menu input[type=checkbox]::before { content: ""; display: block; width: 20px; height: 20px; border-radius: 50%; background: #fff; }
+#menu input:checked { background: var(--aqua); }
+#menu input:checked::before { transform: translateX(18px); background: #102b2f; }
+#settings button { border: 1px solid #84b9b360; color: var(--aqua); padding: 8px 14px; margin: 10px 6px 0 0; }
+#settings #btnClear, #settings #btnSongDel { color: #ffae9f; }
+#settings #btnLearn { background: var(--brass); color: #152321; }
 #menu .tempoNum { display: flex; align-items: center; gap: 6px; }
-#menu .tempoNum button { margin: 0; width: 40px; height: 40px; padding: 0; font-size: 20px; touch-action: manipulation; }
-#menu .tempoNum input { width: 64px; height: 36px; text-align: center; font-size: 18px; background: #141417; color: var(--fg); border: 1px solid #2a2a2e; border-radius: 6px; }
-#menu button.tap { display: block; width: 100%; height: 64px; margin: 10px 0 0; font-size: 16px; color: #ffd98a; touch-action: manipulation; }
+#menu .tempoNum button { margin: 0; width: 44px; padding: 0; font-size: 20px; }
+#menu .tempoNum input { width: 74px; text-align: center; }
+#menu button.tap { width: 100%; height: 56px; font-size: 16px; color: var(--brass); }
 #menu button.tap.hit { background: rgba(255,217,138,0.22); }
+@media (max-width: 710px), (max-height: 350px) {
+  #menu header { padding-bottom: 5px; }
+  #menu h2 { font-size: 25px; }
+  #menu .panels { grid-template-columns: 28% 1fr; }
+  #menu nav button { padding: 6px; font-size: 14px; gap: 7px; }
+  #menu nav, #detail { padding-top: 6px; }
+  #menu #groups button { padding: 8px 0; }
+}
 
 /* ---- learn a song ---- */
 #lesson {
@@ -143,7 +274,7 @@ body.dim #gear { opacity: 0.25; font-size: 22px; }
   padding-bottom: 8px;
 }
 #lesson[hidden], #lessonCtl[hidden] { display: none; }
-#lesson .meta { font-size: 11px; color: var(--fg-dim); letter-spacing: 0.04em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#lesson .meta { font-size: 11px; color: var(--muted); letter-spacing: 0.04em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #lesson .strip { position: relative; height: 38px; overflow: hidden;
   -webkit-mask-image: linear-gradient(to right, transparent, #000 6%, #000 94%, transparent); mask-image: linear-gradient(to right, transparent, #000 6%, #000 94%, transparent); }
 #lesson .track { position: absolute; left: 0; top: 0; display: flex; align-items: flex-start; white-space: nowrap; transition: transform 0.25s ease; }
@@ -157,10 +288,15 @@ body.dim #gear { opacity: 0.25; font-size: 22px; }
 #lesson .c.cur b { color: #ffd98a; text-shadow: 0 0 10px rgba(255,200,110,0.8); }
 #lesson .c.cur i { color: #f3e2b8; }
 #lesson .bar { color: #4d4b46; padding: 0 3px; font-size: 16px; line-height: 21px; }
-#lesson .next { font-size: 14px; color: #d8d2c4; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#lesson .next {
+  position: fixed; top: 50%; left: 13%; right: 13%; transform: translateY(-50%);
+  background: linear-gradient(90deg, transparent, #071c21e8 18% 82%, transparent);
+  padding: 3px 0; font-size: 14px; color: var(--paper); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
 #lesson .next .sw { color: #ffd98a; font-size: 17px; font-weight: 600; margin-right: 8px; }
 #lesson .next .fl { color: #9fd3ff; font-weight: 500; margin-left: 4px; }
-#lesson .next .then { color: var(--fg-dim); font-size: 12px; margin-left: 12px; }
+#lesson .next .then { color: var(--muted); font-size: 12px; margin-left: 12px; }
+@media (max-width: 720px) { #lesson .next .then { display: none; } }
 #lessonCtl { position: fixed; z-index: 11; left: max(6px, env(safe-area-inset-left)); top: max(6px, env(safe-area-inset-top)); display: flex; flex-direction: column; gap: 6px; }
 #lessonCtl button { width: 40px; height: 40px; border-radius: 50%; border: 1px solid #34332f; background: rgba(22,22,26,0.85); color: #d8d2c4; font-size: 15px; padding: 0; touch-action: manipulation; }
 #lessonCtl #lsListen, #lessonCtl #lsHint { color: #ffd98a; }
@@ -212,92 +348,170 @@ body.strip-right #lessonCtl { top: calc(max(2px, env(safe-area-inset-top)) + 66p
   <button id="lsHint" aria-label="Play the next note" title="Play the next note">?</button>
 </div>
 
-<div id="calib" hidden><span id="calibText"></span><span class="count" id="calibCount"></span></div>
+<div id="calib" role="status" hidden><span id="calibStage"></span><span id="calibText"></span><span class="count" id="calibCount"></span></div>
 <div id="ragaTag" aria-live="polite"></div>
 <div id="debug" hidden></div>
 
-<button id="gear" aria-label="Settings"><span>&#9881;</span></button>
+<button id="gear" aria-label="Settings"><span>
+  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round" aria-hidden="true">
+    <path d="M10 2h4l.7 2.6 2 .9 2.4-1.2 2.6 3-1.4 2.3.5 2 2.2 1.2-1.2 3.8-2.7.1-1.5 1.6.1 2.6-3.6 1.4-1.6-2h-2l-1.8 1.9-3.4-1.7.3-2.6-1.3-1.7-2.6-.3-.8-3.8 2.4-1 .6-2L2.7 7l2.8-2.8 2.4 1.3 1.5-.9Z"/>
+    <circle cx="12" cy="12" r="3.5"/>
+  </svg>
+</span></button>
 
-<div id="menu" hidden>
-  <h2>JALADARANGAM</h2>
-  <div id="settings"></div>
-  <p class="note" id="instStatus"></p>
-  <h3>Hand &amp; screen</h3>
-  <div>
-    <button id="btnRecal">Recalibrate hand</button>
-    <button id="btnFull">Fullscreen</button>
-    <button id="btnScale">Play arohanam</button>
-  </div>
-  <div id="tempoBox">
-    <div class="row tempoRow">Tempo
-      <span class="tempoNum"><button id="tempoDn" aria-label="Slower">−</button><input id="tempoIn" type="number" inputmode="numeric" min="30" max="240" step="1" aria-label="Beats per minute"><button id="tempoUp" aria-label="Faster">+</button> <small>/ min</small></span>
+<div id="menu" role="dialog" aria-modal="true" aria-label="Settings" hidden>
+  <header>
+    <h2>Settings</h2>
+    <div class="switcher" id="modes" role="group" aria-label="Settings mode">
+      <button data-mode="beginner">Beginner</button><button data-mode="advanced">Advanced</button>
     </div>
-    <label class="row">Notes in a beat <select id="tempoSpeed"><option value="1">1 (first speed)</option><option value="2">2 (second speed)</option><option value="3">3 (tisram)</option><option value="4">4 (third speed)</option></select></label>
-    <button id="btnTap" class="tap">Tap the beat here</button>
-    <p class="note" id="tempoInfo"></p>
-  </div>
-  <div id="learnBox">
-    <label class="row">Song <select id="songSel"></select></label>
-    <div>
-      <button id="btnLearn">Start lesson</button>
-      <button id="btnSongAdd">Add a song…</button>
-      <button id="btnSongEdit">Edit a copy</button>
-      <button id="btnSongDel" hidden>Delete</button>
+    <div class="menu-actions">
+      <button id="showGuide" aria-label="How to play"><span aria-hidden="true">?</span><b>How to play</b></button>
+      <button class="primary" id="btnClose">Done</button>
     </div>
-    <p class="note" id="songInfo"></p>
-    <div id="sigBox" hidden>
-      <button id="btnSig">How this raga goes (Raga Surabhi)</button>
-      <p class="note" id="sigInfo">Personal trial: downloads the raga's Signature clip from ragasurabhi.com,
-        reads the swaras on this phone and keeps them only here, as a lesson. Their recordings are
-        for personal use: this works only in the app you built in Xcode.</p>
-    </div>
+  </header>
+  <div class="panels">
+    <nav aria-label="Categories">
+      <div id="categories"></div>
+    </nav>
+    <section id="detail" aria-labelledby="panelTitle">
+      <div class="panel-head">
+        <button id="goBack" hidden></button>
+        <h3 id="panelTitle" aria-live="polite"></h3>
+      </div>
+      <div id="groups"></div>
+      <div id="settings">
+        <p class="note" id="instStatus"></p>
+        <p class="note" id="soundHelp">On iPhone in Safari, turn off silent mode to hear the instrument.</p>
+        <p class="note" id="keysHelp">Play the lower row with A S D F and the upper row with J K L and the semicolon key. Hold Shift or Ctrl to change octave.</p>
+        <p class="note" id="handHelp">If the notes feel out of reach, set up both hand positions again.</p>
+        <button id="btnRecal">Set up hand again</button>
+        <button id="btnFull">Fullscreen</button>
+        <button id="btnScale">Play ascending scale</button>
+        <p class="note" id="octaveHelp">Hold the edge strip with your other thumb. Hold high to raise the bottom notes or low to drop the top notes.</p>
+        <p class="note" id="jaruHelp">Hold your thumb down and tap a finger to glide from the last note. Turning this on may start hand setup.</p>
+        <div id="tempoBox">
+          <div class="row tempoRow">Tempo
+            <span class="tempoNum"><button id="tempoDn" aria-label="Slower">−</button><input id="tempoIn" type="number" inputmode="numeric" min="30" max="240" step="1" aria-label="Beats per minute"><button id="tempoUp" aria-label="Faster">+</button> <small>/ min</small></span>
+          </div>
+          <label class="row">Notes in a beat <select id="tempoSpeed"><option value="1">1 (first speed)</option><option value="2">2 (second speed)</option><option value="3">3 (tisram)</option><option value="4">4 (third speed)</option></select></label>
+          <button id="btnTap" class="tap">Tap the beat here</button>
+          <p class="note" id="tempoInfo"></p>
+        </div>
+        <div id="learnBox">
+          <label class="row">Song <select id="songSel"></select></label>
+          <div>
+            <button id="btnLearn">Start lesson</button>
+            <span class="advanced-only">
+              <button id="btnSongAdd">Add a song…</button>
+              <button id="btnSongEdit">Edit a copy</button>
+              <button id="btnSongDel" hidden>Delete</button>
+            </span>
+          </div>
+          <p class="note" id="songInfo"></p>
+          <div id="sigBox" class="advanced-only" hidden>
+            <button id="btnSig">How this raga goes (Raga Surabhi)</button>
+            <p class="note" id="sigInfo">Personal trial: downloads the raga's Signature clip from ragasurabhi.com,
+              reads the swaras on this phone and keeps them only here, as a lesson. Their recordings are
+              for personal use: this works only in the app you built in Xcode.</p>
+          </div>
+        </div>
+        <div id="hapticTest">
+          <button id="btnHaptic">Test vibration</button>
+          <p class="note" id="hapticStatus"></p>
+        </div>
+        <div id="session">
+          <p class="note">Your play log stays on this device. Clearing data also removes your saved hand setup.</p>
+          <button id="btnExport">Export session</button>
+          <button id="btnClear">Clear data</button>
+          <p class="note" id="logStats"></p>
+        </div>
+      </div>
+    </section>
   </div>
-  <div id="hapticTest">
-    <button id="btnHaptic">Test vibration</button>
-    <p class="note" id="hapticStatus"></p>
-  </div>
-  <h3>Play data (stays on this device)</h3>
-  <div>
-    <button id="btnExport">Export session</button>
-    <button id="btnClear">Clear data</button>
-  </div>
-  <p class="note" id="logStats"></p>
-  <div><button id="btnClose">Close</button></div>
-  <p class="note">iPhone / iPad: the ring/silent switch can mute web audio. Vibration isn't
-    available in Safari. For full screen, use Share &rarr; Add to Home Screen.</p>
-  <p class="note">Bottom half: Sa Ri Ga Ma. Top half: Pa Da Ni Sa'. Octave: hold the edge strip with the
-    other thumb. Its low part drops the top half (Pa. Da. Ni. Sa), its high part lifts the bottom half
-    (Sa' Ri' Ga' Ma'), so Sa always joins the two octaves. Slide a finger over the swaras for a phrase:
-    the swaras passed glide, and where the finger comes to rest is a new note (a new bow on the violin). Thumb down + press a finger = jaru
-    from the ringing note (if "Thumb = jaru key" is on).</p>
-  <p class="note">Desktop: click = touch. A S D F = bottom half, J K L ; = top half.
-    Shift = octave up, Ctrl = octave down, hold Space = thumb (jaru key).</p>
 </div>
 
 <div id="begin" class="screen">
   <div class="guide">
-    <div class="art">
-      <svg id="guideSvg" viewBox="0 0 300 190" aria-hidden="true">
-        <rect class="dev" x="8" y="6" width="284" height="178" rx="18"/>
-        <line class="mid" x1="30" y1="95" x2="270" y2="95"/>
-        <text class="half" x="282" y="176" text-anchor="end">Sa Ri Ga Ma</text>
-        <text class="half" x="282" y="22" text-anchor="end">Pa Da Ni Sa'</text>
-      </svg>
-      <div id="guideCap"></div>
+    <div class="guide-copy">
+      <div id="welcome">
+        <svg class="emblem" viewBox="0 0 70 51" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6">
+          <path d="M35 3C32 10 25 16 25 23a10 10 0 0 0 20 0C45 16 38 10 35 3Z"/>
+          <path d="M30 23q0 4 4 5M19 29C3 35 23 39 35 39s32-4 16-10M12 32C-9 42 17 47 35 47s44-5 23-15" stroke-linecap="round"/>
+        </svg>
+        <h1>Jaladarangam</h1>
+        <p id="tagline">Play eight swaras with four fingers.</p>
+        <div class="actions">
+          <button class="primary" id="playNow"><span>Start playing</span> <span aria-hidden="true">→</span></button>
+          <button id="tourStart">How to play</button>
+        </div>
+      </div>
+      <div id="tour" hidden>
+        <div class="tour-head">
+          <span id="progress"></span>
+          <button id="tourClose" aria-label="Close tutorial">×</button>
+        </div>
+        <div aria-live="polite">
+          <h2 id="tourTitle"></h2>
+          <p id="tourText"></p>
+        </div>
+        <div id="chooseHand" class="switcher" role="group" aria-label="Playing hand">
+          <button data-hand="left">Left hand</button><button data-hand="right">Right hand</button>
+        </div>
+        <div class="actions">
+          <button id="tourBack">Back</button>
+          <button id="tourNext" class="primary"></button>
+        </div>
+      </div>
+      <small id="loadStatus" role="status"></small>
+      <small id="traceStatus" hidden>Live trace 1</small>
     </div>
-    <div class="steps">
-      <h1>JALADARANGAM</h1>
-      <ol>
-        <li>Lay the phone <b>flat, sideways</b>, and sit at its long edge.</li>
-        <li>Use <b>all four fingers</b>: index, middle, ring and little. Each finger is a swara, wherever it lands.</li>
-        <li>Bottom half: <b>Sa Ri Ga Ma</b>. Top half: <b>Pa Da Ni Sa'</b>.</li>
-        <li>First time: rest your four fingers on each half and <b>hold still</b> for a second, so it learns your hand.</li>
-        <li>Tap to play. For the octave, hold the edge strip with your other thumb. Slide a finger over the swaras for phrases.</li>
-      </ol>
-      <div class="tap">Tap anywhere to begin</div>
-      <p id="silentNote">No sound? Flip the ring/silent switch to ring.</p>
-      <p id="dataNote" hidden>Your play data stays on this device and is never sent anywhere.</p>
-      <p id="loadStatus">preparing sounds…</p>
+    <div class="art">
+      <svg viewBox="0 0 420 222" aria-hidden="true" id="guideSvg">
+        <defs>
+          <linearGradient id="rim" x2=".6" y2="1">
+            <stop stop-color="#bcd7cf"/><stop offset=".48" stop-color="#547977"/><stop offset="1" stop-color="#87aba3"/>
+          </linearGradient>
+          <linearGradient id="glass" x2="1" y2=".4">
+            <stop stop-color="#0b2329"/><stop offset=".65" stop-color="#12343a"/><stop offset="1" stop-color="#0b252c"/>
+          </linearGradient>
+          <linearGradient id="ink" x2=".2" y2="1">
+            <stop stop-color="#473928"/><stop offset=".46" stop-color="#2c2b24"/><stop offset=".94" stop-color="#122326"/>
+          </linearGradient>
+          <clipPath id="display"><rect x="10" y="11" width="400" height="200" rx="26"/></clipPath>
+        </defs>
+        <rect x="5" y="6" width="410" height="210" rx="31" fill="#071417" stroke="url(#rim)" stroke-width="2"/>
+        <g clip-path="url(#display)">
+          <rect width="420" height="222" fill="url(#glass)"/>
+          <rect id="activeHalf" x="10" y="111" width="400" height="100" fill="#e5ad4d" fill-opacity=".09"/>
+          <path d="M23 111H397" stroke="#8bc7bd" stroke-opacity=".42" stroke-dasharray="3 6" stroke-linecap="round"/>
+          <rect x="18" y="86" width="8" height="50" rx="4" fill="#031115"/>
+        </g>
+        <g id="guideHand">
+          <!-- Dorsal view of a right hand, with the thumb clear of the four playing tips. -->
+          <path fill="url(#ink)" stroke="#f8ce8c" stroke-width="2.5" stroke-linejoin="round" d="
+            M105 750 L113 393 C115 353 109 334 84 309
+            Q65 289 53 263 L17 201
+            C5 181 4 167 16 161 C27 155 40 164 49 176
+            L83 215 Q95 226 92 201
+            L73 69 C69 40 76 27 90 26
+            C105 25 112 35 114 54 L128 153
+            C130 165 137 163 137 150 L136 35
+            C136 15 144 6 157 6 C171 6 179 16 178 36
+            L176 149 C176 162 183 163 185 151 L195 55
+            C197 34 205 25 218 26 C232 27 238 39 236 58
+            L226 168 C225 180 231 183 235 171 L257 93
+            C261 77 270 69 282 72 C296 75 298 87 294 103
+            L270 208 C266 236 263 271 248 307
+            Q234 340 238 393 L246 750"/>
+          <g fill="none" stroke="#ebc28c" stroke-width="1.8" stroke-linecap="round" opacity=".65">
+            <path d="M80 97q14-7 32-4M87 105q9-4 18-3M143 81q12-4 27 0M148 89q9-2 17 0M198 96q16-3 28 3M202 103l16 2M256 132q14 0 24 7"/>
+            <path d="M14 176q5 12 13 16q8-2 13-11q-5-10-15-15M43 219q6-9 15-10"/>
+            <path d="M111 210q7-8 15-6M149 193q10-6 18 0M190 202q10-7 20 0M232 218q7-3 13 3"/>
+          </g>
+        </g>
+      </svg>
+      <div id="guideNotes"></div>
     </div>
   </div>
 </div>
@@ -319,8 +533,12 @@ body.strip-right #lessonCtl { top: calc(max(2px, env(safe-area-inset-top)) + 66p
 </div>
 
 <div id="rotate" class="screen">
-  <div class="icon">&#9647;</div>
-  <div>Please rotate to landscape.</div>
+  <svg viewBox="0 0 112 100" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <rect x="7" y="40" width="98" height="52" rx="9"/>
+    <path d="M16 61v10M37 66h48" opacity=".55"/>
+    <path d="M37 24Q56-3 80 25M80 12v13H67"/>
+  </svg>
+  <div>Turn your phone sideways</div>
 </div>
 
 <script>
@@ -2367,7 +2585,7 @@ const liveTrace = (() => {
   if (new URLSearchParams(location.search).get('liveTrace') !== '1') return null;
   const rows = [];
   window.JDG_trace = () => rows.slice();
-  document.querySelector('#begin .tap').textContent = 'Tap to begin · Live trace 1';
+  document.getElementById('traceStatus').hidden = false;
   return (event, data) => {
     if (event === 'clear') { rows.length = 0; return; }
     if (rows.length >= 4096) rows.splice(0, 512);
@@ -3199,9 +3417,9 @@ const Input = (() => {
   function attach(el, h) {
     handlers = Object.assign(handlers, h);
     const opt = { passive: false };
-    el.addEventListener('touchstart', ev => { ev.preventDefault(); const pts = batch(ev); for (const p of pts) live.set(p.id, p); handlers.down(pts, ev); }, opt);
-    el.addEventListener('touchmove', ev => { ev.preventDefault(); const pts = batch(ev); for (const p of pts) live.set(p.id, p); handlers.move(pts, ev); }, opt);
-    const end = ev => { ev.preventDefault(); const pts = batch(ev); for (const p of pts) live.delete(p.id); handlers.up(pts, ev); };
+    el.addEventListener('touchstart', ev => { if (ev.cancelable) ev.preventDefault(); const pts = batch(ev); for (const p of pts) live.set(p.id, p); handlers.down(pts, ev); }, opt);
+    el.addEventListener('touchmove', ev => { if (ev.cancelable) ev.preventDefault(); const pts = batch(ev); for (const p of pts) live.set(p.id, p); handlers.move(pts, ev); }, opt);
+    const end = ev => { if (ev.cancelable) ev.preventDefault(); const pts = batch(ev); for (const p of pts) live.delete(p.id); handlers.up(pts, ev); };
     el.addEventListener('touchend', end, opt);
     el.addEventListener('touchcancel', end, opt);
 
@@ -3234,7 +3452,7 @@ const Input = (() => {
     document.addEventListener('contextmenu', stop);
     document.addEventListener('gesturestart', stop);
     document.addEventListener('dblclick', stop);
-    document.addEventListener('touchmove', e => { if (!e.target.closest || !e.target.closest('#menu, #songEditor')) e.preventDefault(); }, opt);
+    document.addEventListener('touchmove', e => { if (e.cancelable && !e.target.closest?.('#menu, #songEditor')) e.preventDefault(); }, opt);
   }
 
   return { attach, live };
@@ -3542,62 +3760,129 @@ void main() {
     get running() { return running; }, get breathLevel() { return breathLevel; }, get breathPhase() { return breath; } };
 })();
 
-/* =====================================================================
-   OPENING GUIDE (animated hand on the begin screen)
-   A hand rests its four fingers on the bottom half (Sa Ri Ga Ma), then
-   moves up and rests them on the top half (Pa Da Ni Sa'), in a loop.
-   ===================================================================== */
+/* The diagram mirrors the playing order and follows the selected raga. */
 const Guide = (() => {
-  const svg = document.getElementById('guideSvg'), cap = document.getElementById('guideCap');
-  const NS = 'http://www.w3.org/2000/svg';
-  const mk = (tag, attrs, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); parent.appendChild(e); return e; };
-  const TIPS = [[-66, 8], [-23, -7], [21, -5], [62, 9]];
-  const LABELS = { lower: ['Sa', 'Ri', 'Ga', 'Ma'], upper: ['Pa', 'Da', 'Ni', "Sa'"] };
-  const LOWER = { x: 150, y: 140 }, UPPER = { x: 150, y: 50 }, OFF = { x: 150, y: 230 };
-  const T = 9000, TOUCH = [900, 5000];
-  let hand = null, parts = [], raf = 0, t0 = 0;
+  const $ = id => document.getElementById(id);
+  const art = $('begin').querySelector('.art');
+  const tips = [[116, 148], [181, 132], [240, 148], [300, 185]];
+  let step = 0, fromSettings = false, needsPrint = false;
+  const previews = new Map();
 
-  function build() {
-    hand = mk('g', {}, svg);
-    mk('ellipse', { cx: 0, cy: 66, rx: 74, ry: 44, class: 'palm' }, hand);
-    parts = TIPS.map(([x, y]) => ({
-      finger: mk('line', { x1: x * 0.55, y1: 34, x2: x, y2: y, class: 'finger' }, hand),
-      ring: mk('circle', { cx: x, cy: y, r: 6, class: 'ring' }, hand),
-      dot: mk('circle', { cx: x, cy: y, r: 6.5, class: 'dot' }, hand),
-      label: mk('text', { x, y: y - 15, class: 'lbl', 'text-anchor': 'middle' }, hand),
-    }));
-  }
-  const ease = u => (u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u));
-  const lerp = (a, b, u) => ({ x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u });
-
-  function frame(now) {
-    raf = requestAnimationFrame(frame);
-    const t = (now - t0) % T;
-    let pos, op = 1, half;
-    if (t < 600) { pos = lerp(OFF, LOWER, ease(t / 600)); op = t / 600; half = 'lower'; }
-    else if (t < 4000) { pos = LOWER; half = 'lower'; }
-    else if (t < 4800) { pos = lerp(LOWER, UPPER, ease((t - 4000) / 800)); half = 'upper'; }
-    else if (t < 8300) { pos = UPPER; half = 'upper'; }
-    else { pos = lerp(UPPER, OFF, ease((t - 8300) / 700)); op = 1 - (t - 8300) / 700; half = 'upper'; }
-    hand.setAttribute('transform', `translate(${pos.x} ${pos.y})`);
-    hand.style.opacity = Math.max(0, op);
-    const start = TOUCH[half === 'lower' ? 0 : 1], end = half === 'lower' ? 3700 : 8100;
-    parts.forEach((p, i) => {
-      const a = t - (start + i * 350);
-      const on = a >= 0 && t < end;
-      const fade = on ? Math.min(1, a / 120) * (t > end - 300 ? (end - t) / 300 : 1) : 0;
-      p.dot.style.opacity = fade;
-      p.label.style.opacity = fade;
-      p.label.textContent = LABELS[half][i];
-      const ra = a / 900;
-      p.ring.setAttribute('r', 6 + 22 * Math.max(0, Math.min(1, ra)));
-      p.ring.style.opacity = a >= 0 && ra < 1 ? 0.8 * (1 - ra) : 0;
+  function diagram() {
+    const left = CONFIG.layout.handedness === 'left';
+    art.classList.toggle('left', left);
+    art.classList.toggle('upper', step === 2);
+    art.classList.toggle('interactive', step === 3);
+    const notes = $('guideNotes');
+    notes.replaceChildren();
+    Music.SLOTS.forEach((slot, i) => {
+      const top = i >= 4;
+      if ((step === 1 && top) || (step === 2 && !top)) return;
+      const [x, y] = tips[i % 4];
+      const pitch = Music.resolveSlot(CONFIG.music.raga, slot, CONFIG.music.missingSlot);
+      const tip = document.createElement(step === 3 ? 'button' : 'span');
+      tip.className = 'swara';
+      tip.textContent = pitch ? pitch.swara : '–';
+      tip.style.left = (left ? 420 - x : x) / 420 * 100 + '%';
+      if (step === 3) {
+        tip.style.top = top ? '28%' : '72%';
+        tip.style.left = (left ? 77 - (i % 4) * 18 : 23 + (i % 4) * 18) + '%';
+        tip.classList.toggle('lower', !top);
+        tip.setAttribute('aria-label', (top ? 'Upper ' : 'Lower ') + (pitch ? pitch.swara : 'silent'));
+        tip.disabled = !pitch;
+        tip.onclick = () => {
+          AudioEngine.ensureRunning();
+          const key = 'preview:' + i;
+          const base = Music.tonicMidi(CONFIG.music.tonic, CONFIG.music.tonicOctave);
+          AudioEngine.noteOn(key, base + pitch.semi);
+          tip.classList.add('played');
+          clearTimeout(previews.get(key));
+          previews.set(key, setTimeout(() => {
+            tip.classList.remove('played');
+            AudioEngine.noteOff(key);
+            previews.delete(key);
+          }, 280));
+        };
+      } else {
+        tip.style.top = (y - (top ? 100 : 0)) / 222 * 100 + '%';
+        tip.style.setProperty('--delay', i % 4 * .23 + 's');
+        tip.classList.toggle('active', top === (step === 2));
+      }
+      notes.append(tip);
     });
-    cap.textContent = half === 'lower' ? 'Rest all four fingers on the bottom half…' : '…then on the top half. Each finger is a swara.';
   }
-  function start() { if (!svg) return; if (!hand) build(); t0 = performance.now(); cancelAnimationFrame(raf); raf = requestAnimationFrame(frame); }
-  function stop() { cancelAnimationFrame(raf); raf = 0; }
-  return { start, stop };
+
+  function page(n) {
+    for (const [key, timer] of previews) {
+      clearTimeout(timer);
+      AudioEngine.noteOff(key);
+    }
+    previews.clear();
+    step = n;
+    $('tour').hidden = !n;
+    $('welcome').hidden = n !== 0;
+    $('chooseHand').hidden = n !== 1;
+    for (const button of $('chooseHand').children) button.setAttribute('aria-pressed', button.dataset.hand === CONFIG.layout.handedness);
+    const setup = needsPrint ? 'Set up hand' : 'Start playing';
+    $('playNow').firstElementChild.textContent = setup;
+    if (n) {
+      $('progress').textContent = 'How to play  ·  ' + n + ' / 3';
+      $('tourTitle').textContent = ['', 'Start below the line', 'Move above the line', 'Try the notes'][n];
+      const fingers = CONFIG.gestures.thumbJaru ? 'four fingers and your thumb' : 'four fingertips';
+      $('tourText').textContent = ['', 'Lay your phone flat. During setup, hold ' + fingers + ' here for one second.',
+        'After the chime, lift your hand. Hold the same fingers here for one second.',
+        'Tap the circles to hear each swara. On the instrument, slide from one note to the next.'][n];
+      $('tourNext').textContent = n < 3 ? 'Next →' : fromSettings ? 'Done' : setup;
+      $('tourBack').hidden = n === 1;
+    }
+    diagram();
+  }
+
+  function tour(inSettings) {
+    fromSettings = inSettings;
+    if (inSettings) $('menu').hidden = true;
+    else AudioEngine.unlock();
+    $('begin').hidden = false;
+    page(1);
+  }
+  function close() {
+    if (fromSettings) {
+      $('begin').hidden = true;
+      $('menu').hidden = false;
+      UI.syncMenu();
+    }
+    page(0);
+    fromSettings = false;
+  }
+  function init(setup, begin) {
+    needsPrint = setup;
+    if (CONFIG.gestures.thumbJaru) $('tagline').textContent = 'Four fingers for notes. Thumb for jaru.';
+    page(0);
+    $('tourStart').onclick = () => tour(false);
+    $('tourClose').onclick = close;
+    $('tourBack').onclick = () => page(step - 1);
+    $('tourNext').onclick = () => {
+      if (step < 3) page(step + 1);
+      else if (fromSettings) close();
+      else begin();
+    };
+    for (const button of $('chooseHand').children) button.onclick = () => {
+      if (button.dataset.hand === CONFIG.layout.handedness) return;
+      CONFIG.layout.handedness = button.dataset.hand;
+      App.applySetting('layout.handedness');
+      page(1);
+    };
+    $('playNow').onclick = begin;
+    $('begin').onclick = event => {
+      if (!step && !event.target.closest('button')) begin();
+    };
+    $('begin').addEventListener('touchend', event => {
+      if (step || event.target.closest('button')) return;
+      event.preventDefault();
+      begin();
+    }, { passive: false });
+  }
+  return { init, tour, close, get active() { return step !== 0; } };
 })();
 
 /* =====================================================================
@@ -3883,7 +4168,7 @@ const Learn = (() => {
     if (!f) return;
     const nx = !listen && comp.flat[pos + 1];
     if (nx) ring(g, st, nx.n, now, true);
-    ring(g, st, f.n, now, false);
+    return ring(g, st, f.n, now, false);
   }
   function ring(g, st, n, now, faint) {
     const F = fing(n), H = st.model.halves[F.half], z = H && H.zones[F.finger];
@@ -3918,6 +4203,7 @@ const Learn = (() => {
       g.beginPath(); g.moveTo(z.x, y0); g.lineTo(z.x, y1);
       g.moveTo(z.x - 6, y1 + (up ? 6 : -6)); g.lineTo(z.x, y1); g.lineTo(z.x + 6, y1 + (up ? 6 : -6)); g.stroke();
     }
+    return z; // The lesson already drew this finger's note.
   }
 
   // ---- menu: song picker -----------------------------------------------------
@@ -4041,73 +4327,162 @@ const UI = (() => {
   const lat = { samples: [], last: null };
 
   const SETTINGS = [
-    { section: 'Tempo' },
-    { node: 'tempoBox' },
-    { key: 'audio.bowing', label: 'Bowing (violin, flute)', type: 'select', options: () => [
-      ['auto', 'Auto: tip for quick notes, whole bow otherwise'], ['tip', 'Tip: light and quick'], ['whole', 'Whole bow: the recording\'s own start'],
-      ['frog', 'Frog: heavy, thick, with a bite'], ['touch', 'By touch: fingertip = tip, flat finger = frog']] },
-    { section: 'Learn a song' },
-    { node: 'learnBox' },
+    { key: 'audio.bowing', label: 'Bowing', type: 'select', options: () => [
+      ['auto', 'Auto for quick notes'], ['tip', 'Tip: light and quick'], ['whole', 'Whole bow'],
+      ['frog', 'Frog · strong attack'], ['touch', 'By contact size']] },
     { key: 'learn.strictOctave', label: 'Octave must match', type: 'check' },
     { key: 'learn.tempo', label: 'Listen speed', type: 'range', min: 30, max: 160, step: 5, show: v => `${v} / min` },
-    { section: 'Sound' },
     { key: 'audio.instrument', label: 'Instrument', type: 'select', options: () => Object.entries(CONFIG.instruments).map(([k, i]) => [k, i.name]) },
-    { key: 'music.raga', label: 'Raga', type: 'select', search: 'Find a raga (133)…',
+    { key: 'music.raga', label: 'Raga', type: 'select', search: 'Search ragas…',
       options: () => Object.entries(Music.RAGAS).map(([k, r]) => [k, r.name]).sort((a, b) => a[1].localeCompare(b[1])) },
     { key: 'music.tonic', label: 'Tonic (Sa)', type: 'select', options: () => Music.TONIC_NAMES.map(t => [t, t]) },
     { key: 'audio.masterVolume', label: 'Volume', type: 'range', min: 0, max: 1, step: 0.01 },
     { key: 'drone.enabled', label: 'Drone', type: 'check' },
     { key: 'drone.type', label: 'Drone sound', type: 'select', options: () => [['tanpura', 'Tanpura (recording)'], ['synth', 'Soft synth Sa–Pa']] },
     { key: 'drone.volume', label: 'Drone volume', type: 'range', min: 0, max: 0.8, step: 0.01 },
-    { section: 'Playing' },
-    { key: 'gestures.thumbJaru', label: 'Thumb = jaru key', type: 'check' },
-    { key: 'gestures.jaruGlideMs', label: 'Jaru glide time', type: 'range', min: 60, max: 500, step: 10 },
-    { key: 'gestures.slidePitch', label: 'Between swaras, a slide', type: 'select', options: () => [['sustained', 'Glides continuously on violin & flute (fretless)'], ['all', 'Glides continuously on every instrument'], ['off', 'Steps from swara to swara']] },
-    { key: 'gestures.glideMagnet', label: 'Continuous glide: pull toward each swara', type: 'range', min: 0, max: 1, step: 0.1, show: v => (v === 0 ? 'none (pure fretless)' : `${Math.round(v * 100)}%`) },
-    { key: 'gestures.landPredict', label: 'New bow as the finger arrives (predict where it stops)', type: 'check' },
-    { key: 'gestures.landNote', label: 'Where a slide comes to rest', type: 'select', options: () => [['sustained', 'New bow / breath (violin, flute)'], ['all', 'New note on every instrument'], ['off', 'Keep gliding']] },
-    { key: 'gestures.slideNotes', label: 'Sliding a finger', type: 'select', options: () => [['auto', 'Run = each note, hold then slide = jaru'], ['pluck', 'Always pluck each note'], ['glide', 'Always glide (jaru)']] },
-    { key: 'gestures.slideMap', label: 'A slide plays', type: 'select', options: () => [['zones', 'The swaras it passes (both halves)'], ['steps', 'Fixed steps sideways']] },
-    { key: 'gestures.jaruStepFactor', label: 'Slide distance per swara (fixed steps)', type: 'range', min: 0.25, max: 1, step: 0.05 },
+    { key: 'gestures.thumbJaru', label: 'Use thumb for jaru', type: 'check' },
+    { key: 'gestures.jaruGlideMs', label: 'Jaru glide time', type: 'range', min: 60, max: 500, step: 10, show: v => `${v} ms` },
+    { key: 'gestures.slidePitch', label: 'Slide pitch', type: 'select', options: () => [['sustained', 'Glide on violin & flute'], ['all', 'Glide on all instruments'], ['off', 'Steps from swara to swara']] },
+    { key: 'gestures.glideMagnet', label: 'Pull toward swaras', type: 'range', min: 0, max: 1, step: 0.1, show: v => (v === 0 ? 'none (pure fretless)' : `${Math.round(v * 100)}%`) },
+    { key: 'gestures.landPredict', label: 'Predict landing for a new bow', type: 'check' },
+    { key: 'gestures.landNote', label: 'On landing', type: 'select', options: () => [['sustained', 'New bow / breath (violin, flute)'], ['all', 'New note on every instrument'], ['off', 'Keep gliding']] },
+    { key: 'gestures.slideNotes', label: 'Articulation', type: 'select', options: () => [['auto', 'Auto · hold for jaru'], ['pluck', 'Always pluck each note'], ['glide', 'Always glide (jaru)']] },
+    { key: 'gestures.slideMap', label: 'A slide plays', type: 'select', options: () => [['zones', 'Swaras crossed'], ['steps', 'Fixed steps sideways']] },
+    { key: 'gestures.jaruStepFactor', label: 'Fixed step size', type: 'range', min: 0.25, max: 1, step: 0.05, show: v => `${Math.round(v * 100)}%` },
     { key: 'gestures.octaveInput', label: 'Octave', type: 'select', options: () => [['strip', 'Other thumb on the edge strip'], ['flick', 'Flick a finger up / down'], ['both', 'Both']] },
     { key: 'gestures.octaveMode', label: 'Octave flick', type: 'select', options: () => [['immediate-then-shift', 'Play, then shift'], ['wait-for-gesture', 'Wait for flick']] },
     { key: 'gestures.gamakam', label: 'Pitch bend (slide up/down)', type: 'check' },
     { key: 'layout.handedness', label: 'Hand', type: 'select', options: () => [['right', 'Right hand'], ['left', 'Left hand']] },
-    { key: 'music.missingSlot', label: 'Mohanam gaps', type: 'select', options: () => [['repeat', 'Play next swara'], ['disable', 'Silent']] },
-    { key: 'music.twoForms', label: 'A swara with two forms (Desh Ni, Bhairavi Da)', type: 'select', options: () => [
-      ['split', 'Upper part of its finger = higher form, lower part = lower'], ['direction', 'Higher going up, lower coming down']] },
-    { section: 'Feedback' },
-    { key: 'feedback.haptics', label: 'Vibrate on each note (Android, iPhone app)', type: 'check' },
-    { key: 'feedback.fretHaptic', label: 'Virtual frets: vibration', type: 'check' },
-    { key: 'feedback.fretClickSound', label: 'Virtual frets: click sound', type: 'check' },
-    { node: 'hapticTest' },
+    { key: 'music.missingSlot', label: 'Missing swaras', type: 'select', options: () => [['repeat', 'Play next swara'], ['disable', 'Silent']] },
+    { key: 'music.twoForms', label: 'Two forms', type: 'select', options: () => [
+      ['split', 'By finger position'], ['direction', 'By direction']] },
+    { key: 'feedback.haptics', label: 'Vibrate on each note', type: 'check' },
+    { key: 'feedback.fretHaptic', label: 'Vibrate at frets', type: 'check' },
+    { key: 'feedback.fretClickSound', label: 'Click at frets', type: 'check' },
     { key: 'feedback.halfCue', label: 'Cue when hand changes half', type: 'check' },
     { key: 'feedback.edgeTick', label: 'Tick for unrecognised touch', type: 'check' },
     { key: 'feedback.cueVolume', label: 'Cue volume', type: 'range', min: 0, max: 1, step: 0.01 },
-    { section: 'Calm' },
-    { key: 'ui.water', label: 'Water surface (ripples where you touch)', type: 'check' },
+    { key: 'ui.water', label: 'Touch ripples', type: 'check' },
     { key: 'ui.breathing', label: 'Breathing guide', type: 'check' },
     { key: 'ui.breathsPerMin', label: 'Breathing speed', type: 'range', min: 3, max: 12, step: 0.5, show: v => `${v} / min` },
     { key: 'ui.breathGlow', label: 'Breathing colour strength', type: 'range', min: 0.2, max: 1, step: 0.05, show: v => `${Math.round(v * 100)}%` },
     { key: 'ui.breathWords', label: 'Show "breathe in / out"', type: 'check' },
-    { key: 'ui.hiRes', label: 'Sharp water (full screen resolution)', type: 'check' },
-    { section: 'Display' },
-    { key: 'ui.mode', label: 'Mode', type: 'select', options: () => [['eyes-free', 'Eyes-free'], ['visual', 'Visual (labels)']] },
-    { key: 'ui.showZones', label: 'Show finger zones', type: 'check' },
+    { key: 'ui.hiRes', label: 'Full resolution', type: 'check' },
+    { key: 'ui.mode', label: 'Touch labels', type: 'select', options: () => [['eyes-free', 'Eyes-free'], ['visual', 'Visual (labels)']] },
+    { key: 'ui.showZones', label: 'Show finger guides', type: 'check' },
     { key: 'ui.dim', label: 'Dim (only the gear)', type: 'check' },
     { key: 'ui.debug', label: 'Debug overlay', type: 'check' },
-    { key: 'ui.showSpeed', label: 'Show my speed (notes a second) as I play', type: 'check' },
-    { section: 'Data' },
+    { key: 'ui.showSpeed', label: 'Show notes per second', type: 'check' },
     { key: 'logging.persist', label: 'Keep play log between visits', type: 'check' },
   ];
   const getPath = k => k.split('.').reduce((o, p) => o[p], CONFIG);
   const setPath = (k, v) => { const ps = k.split('.'); const last = ps.pop(); ps.reduce((o, p) => o[p], CONFIG)[last] = v; };
 
+  // Both modes use the same controls and event handlers. Each detail page lists
+  // setting keys or IDs of existing controls, in their display order.
+  const sound = ['audio.instrument', 'audio.masterVolume', 'instStatus'];
+  const hand = ['layout.handedness', 'handHelp', 'btnRecal', 'keysHelp'];
+  const simple = {
+    Sound: [...sound, 'music.raga', 'btnScale'],
+    Hand: ['ui.showZones', ...hand],
+    Songs: ['learnBox'],
+  };
+  const advanced = {
+    Sound: {
+      Instrument: { hint: 'Voice, volume and bowing', items: [...sound, 'audio.bowing', 'soundHelp'] },
+      'Raga & tuning': { hint: 'Scale, tonic and swara variants', items: ['music.raga', 'music.tonic', 'music.missingSlot', 'music.twoForms', 'btnScale'] },
+      Drone: { hint: 'Tanpura or soft synth', items: ['drone.enabled', 'drone.type', 'drone.volume'] },
+    },
+    Playing: {
+      'Hand setup': { hint: 'Playing hand and calibration', items: hand },
+      'Octave & bend': { hint: 'Edge strip, flick and pitch bend', items: ['gestures.octaveInput', 'gestures.octaveMode', 'gestures.gamakam', 'octaveHelp'] },
+      Slides: { hint: 'Notes, distance and pitch between swaras', items: ['gestures.slideNotes', 'gestures.slideMap', 'gestures.jaruStepFactor', 'gestures.slidePitch', 'gestures.glideMagnet'] },
+      Landing: { hint: 'How a slide ends', items: ['gestures.landNote', 'gestures.landPredict'] },
+      Jaru: { hint: 'Thumb key and glide time', items: ['gestures.thumbJaru', 'gestures.jaruGlideMs', 'jaruHelp'] },
+    },
+    Practice: {
+      Songs: { hint: 'Choose, add or edit a lesson', items: ['learnBox'] },
+      Lessons: { hint: 'Listening speed and octave matching', items: ['learn.tempo', 'learn.strictOctave'] },
+      Tempo: { hint: 'Beat and notes per beat', items: ['tempoBox'] },
+    },
+    Feedback: {
+      Vibration: { hint: 'Notes and virtual frets', items: ['feedback.haptics', 'feedback.fretHaptic', 'hapticTest'] },
+      'Audio cues': { hint: 'Clicks, hand position and volume', items: ['feedback.fretClickSound', 'feedback.halfCue', 'feedback.edgeTick', 'feedback.cueVolume'] },
+    },
+    Display: {
+      'Playing surface': { hint: 'Finger guides, speed and dimming', items: ['ui.showZones', 'ui.mode', 'ui.showSpeed', 'ui.dim', 'btnFull'] },
+      Water: { hint: 'Ripples and resolution', items: ['ui.water', 'ui.hiRes'] },
+      Breathing: { hint: 'Pace, colour and prompts', items: ['ui.breathing', 'ui.breathsPerMin', 'ui.breathGlow', 'ui.breathWords'] },
+    },
+    Data: {
+      'Play log': { hint: 'Storage and session export', items: ['logging.persist', 'session'] },
+      Diagnostics: { hint: 'Live debug overlay', items: ['ui.debug'] },
+    },
+  };
+  const icons = {
+    Sound: 'M3 10v4m5-9v14m5-17v20m5-15v10m4-7v4',
+    Hand: 'M7 13V6a1.5 1.5 0 0 1 3 0v5-7a1.5 1.5 0 0 1 3 0v7-6a1.5 1.5 0 0 1 3 0v7-4a1.5 1.5 0 0 1 3 0v7q0 7-6 7-4 0-6-3l-4-6q-1-4 4 0Z',
+    Songs: 'M9 17V6l11-3v11M9 9l11-3M9 17a3.5 3 0 1 1-7 0 3.5 3 0 1 1 7 0M20 14a3.5 3 0 1 1-7 0 3.5 3 0 1 1 7 0',
+    Feedback: 'M2 9v6m3-9v12m17-9v6m-3-9v12M9 4h6v16H9Z',
+    Display: 'M3 5h18v14H3ZM6 15l4-4 3 3 3-2 2 2',
+    Data: 'M4 3h16v18H4ZM8 8h8m-8 4h8m-8 4h4',
+  };
+  icons.Playing = icons.Hand;
+  icons.Practice = icons.Songs;
+  let category;
+  function showPage(name, child) {
+    category = name;
+    const basic = app.mode === 'beginner';
+    const list = basic ? simple : advanced;
+    $('menu').classList.toggle('basic', basic);
+    for (const b of $('modes').children) b.setAttribute('aria-pressed', b.dataset.mode === app.mode);
+    for (const b of $('categories').children) b.setAttribute('aria-current', b.dataset.category === name);
+    $('goBack').hidden = !child;
+    $('goBack').textContent = '‹ ' + name;
+    $('panelTitle').textContent = child || name;
+    $('groups').replaceChildren();
+    if (!basic && !child) {
+      for (const [title, entry] of Object.entries(list[name])) {
+        const b = document.createElement('button');
+        b.dataset.group = title;
+        b.innerHTML = '<span></span><small></small>';
+        b.firstChild.textContent = title;
+        b.lastChild.textContent = entry.hint;
+        b.onclick = () => showPage(name, title);
+        $('groups').append(b);
+      }
+    }
+    const visible = basic ? list[name] : child ? list[name][child].items : [];
+    for (const el of $('settings').children) el.hidden = true;
+    for (const id of visible) {
+      if ((Feedback.isApp && (id === 'btnFull' || id === 'soundHelp')) ||
+          (app.isTouchDevice ? id === 'keysHelp' : id === 'handHelp' || id === 'btnRecal')) continue;
+      const el = $(id);
+      el.hidden = false;
+      $('settings').append(el);
+    }
+    $('detail').scrollTop = 0;
+  }
+
+  function showCategories() {
+    $('categories').replaceChildren();
+    for (const name of Object.keys(app.mode === 'beginner' ? simple : advanced)) {
+      const b = document.createElement('button');
+      b.dataset.category = name;
+      b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + icons[name] + '"/></svg>';
+      b.append(name);
+      b.onclick = () => showPage(name);
+      $('categories').append(b);
+    }
+    $('categories').parentElement.scrollTop = 0;
+    showPage('Sound');
+  }
+
   function buildMenu() {
-    const root = $('settings');
     for (const s of SETTINGS) {
-      if (s.section) { const h = document.createElement('h3'); h.textContent = s.section; root.appendChild(h); continue; }
-      if (s.node) { root.appendChild($(s.node)); continue; }
+      const root = document.createElement('div');
+      root.id = s.key;
+      $('settings').append(root);
       const row = document.createElement('label'); row.className = 'row';
       row.appendChild(document.createTextNode(s.label));
       let input;
@@ -4117,6 +4492,8 @@ const UI = (() => {
         input.value = getPath(s.key);
         if (s.search) {
           // a long list (the ragas): type part of a name to narrow it; spellings like th / t, aa / a match
+          root.className = 'searchable';
+          input.setAttribute('aria-label', s.label);
           const find = document.createElement('input'), sel = input;
           find.type = 'search'; find.placeholder = s.search; find.className = 'find'; find.setAttribute('aria-label', s.search);
           const loose = x => x.toLowerCase().replace(/[^a-z]/g, '').replace(/h/g, '').replace(/(.)\1/g, '$1').replace(/w/g, 'v');
@@ -4149,7 +4526,21 @@ const UI = (() => {
     // Toggle on touch-down: a click needs the finger to lift without moving, which on a phone often fails.
     const gear = $('gear');
     let gearT = 0;
-    const toggle = () => { $('menu').hidden = !$('menu').hidden; if (!$('menu').hidden) { syncMenu(); refreshStats(); } };
+    const toggle = () => {
+      $('menu').hidden = !$('menu').hidden;
+      if ($('menu').hidden) return;
+      app.releaseAll();
+      syncMenu();
+      refreshStats();
+      showCategories();
+    };
+    $('goBack').onclick = () => showPage(category);
+    $('showGuide').onclick = () => Guide.tour(true);
+    for (const button of $('modes').children) button.onclick = () => {
+      if (app.mode === button.dataset.mode) return;
+      app.switchMode(button.dataset.mode);
+      showCategories();
+    };
     gear.addEventListener('touchstart', ev => {
       ev.preventDefault(); ev.stopPropagation(); gearT = performance.now();
       gear.classList.add('press'); setTimeout(() => gear.classList.remove('press'), 180);
@@ -4177,9 +4568,7 @@ const UI = (() => {
     const A = CONFIG.audio, n = AudioEngine.noteMs();
     if (document.activeElement !== $('tempoIn')) $('tempoIn').value = A.tempo;
     $('tempoSpeed').value = String(A.notesPerBeat);
-    $('tempoInfo').textContent = `${A.tempo * A.notesPerBeat} notes a minute: each note can be ${Math.round(n)} ms. ` +
-      `Violin and flute notes speak within ${Math.round(A.attackFrac * n)} ms, slides glide within ${Math.round(Math.min(CONFIG.gestures.jaruGlideMs, A.glideFrac * n))} ms. ` +
-      'Faster tempo = crisper, quicker notes.';
+    $('tempoInfo').textContent = `${A.tempo * A.notesPerBeat} notes per minute · ${Math.round(n)} ms per note. Faster tempos shorten attacks and glides.`;
   }
   /** Tap tempo: the beat is the median gap of the last taps; a pause of 2 s starts afresh. */
   function tap() {
@@ -4210,6 +4599,11 @@ const UI = (() => {
     showTempo();
   }
   function syncMenu() {
+    const find = $('settings').querySelector('.find');
+    if (find.value) { find.value = ''; find.oninput(); }
+    for (const s of SETTINGS) {
+      if (s.show) $(s.key).querySelector('.val').textContent = s.show(getPath(s.key));
+    }
     for (const e of $('settings').querySelectorAll('[data-key]')) {
       const v = getPath(e.dataset.key);
       if (e.type === 'checkbox') e.checked = !!v; else e.value = v;
@@ -4221,6 +4615,7 @@ const UI = (() => {
 
   function applyDisplay() {
     document.body.classList.toggle('dim', !!CONFIG.ui.dim);
+    document.body.classList.toggle('guided', CONFIG.ui.showZones && !CONFIG.ui.dim);
     $('debug').hidden = !CONFIG.ui.debug;
   }
 
@@ -4250,6 +4645,7 @@ const UI = (() => {
     const c = $('calib');
     c.hidden = !text;
     c.classList.toggle('top', where === 'top');
+    $('calibStage').textContent = where === 'top' ? '1 / 2  ·  Lower half' : '2 / 2  ·  Upper half';
     $('calibText').textContent = text || '';
     $('calibCount').textContent = count || '';
   }
@@ -4266,10 +4662,11 @@ const UI = (() => {
     }
     g.strokeStyle = 'rgba(159,211,255,0.16)'; g.lineWidth = 1;
     g.beginPath(); g.moveTo(edge + 0.5, 10); g.lineTo(edge + 0.5, H - 10); g.stroke();
+    if (Learn.active) return; // Leave room for the lesson's thumb instruction.
     g.font = '12px -apple-system, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
     // which half each part moves: high = the bottom half (Sa' Ri' Ga' Ma'), low = the top half (Pa. Da. Ni.)
     const label = (on, y, a, b) => {
-      g.fillStyle = `rgba(159,211,255,${on ? 0.7 : 0.28})`;
+      g.fillStyle = `rgba(159,211,255,${on ? 0.9 : CONFIG.ui.showZones ? 0.6 : 0.28})`;
       g.font = '12px -apple-system, sans-serif'; g.fillText(a, cx, y - 8);
       g.font = '10px -apple-system, sans-serif'; g.fillText(b, cx, y + 8);
     };
@@ -4277,19 +4674,23 @@ const UI = (() => {
     label(octave < 0, (S.yMid + H) / 2, '↓ 8va', 'P D N');
   }
 
-  function drawZones(model, debug) {
+  function drawZones(model, debug, lessonZone) {
     const raga = CONFIG.music.raga;
     for (const h of Inference.HALVES) {
       const H = model.halves[h], zs = H.zones;
       const cur = model.currentHalf === h;
       Inference.FINGERS.forEach((f, i) => {
         const z = zs[f];
+        if (z === lessonZone) return;
         const r = Music.resolveSlot(raga, CONFIG.layout.halves[h][i], CONFIG.music.missingSlot);
-        g.strokeStyle = `rgba(201,168,106,${cur ? 0.22 : 0.1})`;
+        const lower = h === 'lower';
+        g.strokeStyle = lower ? (cur ? '#edbf7ba6' : '#edbf7b66') : (cur ? '#86e2d4a6' : '#86e2d466');
         g.lineWidth = 1;
-        g.beginPath(); g.arc(z.x, z.y, H.spacing * 0.45, 0, Math.PI * 2); g.stroke();
-        g.fillStyle = `rgba(201,168,106,${cur ? 0.35 : 0.18})`;
-        g.font = '13px -apple-system, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+        g.beginPath(); g.arc(z.x, z.y, H.spacing * 0.45, 0, Math.PI * 2);
+        g.fillStyle = lower ? '#c68b3514' : '#51bda914';
+        g.fill(); g.stroke();
+        g.fillStyle = lower ? '#f6d196' : '#93e4d7';
+        g.font = '17px Georgia, serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
         g.fillText(r ? r.swara : '·', z.x, z.y);
         if (debug) {
           g.setLineDash([3, 5]);
@@ -4318,22 +4719,22 @@ const UI = (() => {
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.clearRect(0, 0, innerWidth, innerHeight);
     const st = app.state();
-    // During calibration, very faintly shade the half being calibrated.
+    // Highlight the target half while keeping the instructions clear of the hand.
     if (st.phase === 'calibrate' && calibHalf) {
-      g.fillStyle = 'rgba(201,168,106,0.035)';
+      g.fillStyle = calibHalf === 'lower' ? '#f6bb6026' : '#43bfad30';
       g.fillRect(0, calibHalf === 'lower' ? innerHeight / 2 : 0, innerWidth, innerHeight / 2);
     }
-    if (CONFIG.ui.breathing && CONFIG.ui.breathWords && st.phase === 'play') {
+    if (CONFIG.ui.breathing && CONFIG.ui.breathWords && st.phase === 'play' && !Learn.active) {
       const ph = Surface.breathPhase, lvl = Surface.breathLevel;
       g.fillStyle = `rgba(255,236,200,${0.35 + 0.4 * lvl})`;
       g.font = `300 ${Math.round(18 + 8 * lvl)}px -apple-system, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
       g.fillText(ph < 0.5 ? 'breathe in' : 'breathe out', innerWidth / 2, innerHeight / 2);
     }
     if (st.octStrip && !CONFIG.ui.dim) drawOctaveStrip(st.octStrip, st.octave);
-    Learn.draw(g, st);
+    const lessonZone = Learn.draw(g, st);
     if (CONFIG.ui.dim && !CONFIG.ui.debug) { ripples.length = 0; return; }
     const debug = CONFIG.ui.debug;
-    if (st.model && (CONFIG.ui.showZones || debug) && st.phase === 'play') drawZones(st.model, debug);
+    if (st.model && (CONFIG.ui.showZones || debug) && st.phase === 'play') drawZones(st.model, debug, lessonZone);
     const now = performance.now();
     for (let i = ripples.length - 1; i >= 0; i--) {
       const r = ripples[i], age = (now - r.born) / 800;
@@ -4395,7 +4796,7 @@ const UI = (() => {
    10. APP (glue and state machine: begin -> calibrate -> play)
    ===================================================================== */
 const App = (() => {
-  const SETTINGS_KEY = 'jdg.settings.v1', SHAPE_KEY = 'jdg.shapes.v2', SEEN_KEY = 'jdg.seen.v1';
+  const SETTINGS_KEY = 'jdg.settings.v1', SHAPE_KEY = 'jdg.shapes.v2';
   const PERSISTED = ['audio.instrument', 'music.raga', 'music.tonic', 'music.missingSlot', 'audio.masterVolume', 'drone.enabled', 'drone.volume', 'drone.type', 'ui.water', 'ui.breathing', 'ui.breathsPerMin', 'ui.breathWords', 'ui.breathGlow', 'ui.hiRes',
     'layout.handedness', 'gestures.octaveInput', 'gestures.octaveMode', 'gestures.thumbJaru', 'gestures.jaruGlideMs', 'gestures.slideNotes', 'gestures.landNote', 'gestures.slidePitch', 'gestures.glideMagnet', 'gestures.landPredict', 'gestures.jaruStepFactor', 'gestures.slideMap', 'gestures.gamakam',
     'feedback.haptics', 'feedback.fretHaptic', 'feedback.fretClickSound', 'feedback.halfCue', 'feedback.edgeTick', 'feedback.cueVolume', 'ui.mode', 'ui.showZones', 'ui.dim', 'ui.debug', 'logging.persist',
@@ -4483,9 +4884,9 @@ const App = (() => {
     AudioEngine.ensureSamples(inst, midis, (d, n) => {
       const s = d < n ? `Loading ${name}: ${d} of ${n} notes…` : `${name} ready.`;
       UI.setInstrumentStatus(s);
-      if (phase === 'begin') UI.setLoadStatus(s);
+      if (phase === 'begin') UI.setLoadStatus(d < n ? s : '');
     }).then(r => {
-      if (!r.total) UI.setInstrumentStatus(inst === 'mandolin' ? 'Mandolin: built-in plucked-string synth.' : '');
+      if (!r.total || r.loaded === r.total) UI.setInstrumentStatus('');
       else if (r.loaded < r.total) UI.setInstrumentStatus(`${name}: ${r.loaded} of ${r.total} notes loaded (check the connection).`);
     });
   }
@@ -5057,12 +5458,10 @@ const App = (() => {
     need() { return CONFIG.gestures.thumbJaru ? 5 : 4; },
     half() { return STAGES[this.stage]; },
     prompt() {
-      const thumb = CONFIG.gestures.thumbJaru ? 'four fingers and thumb' : 'four fingers';
-      return this.stage === 0
-        ? `Step 1 of 2: rest your ${thumb} on the BOTTOM half (Sa Ri Ga Ma), relaxed, and hold still.`
-        : `Step 2 of 2: now rest them on the TOP half (Pa Da Ni Sa'), relaxed, and hold still.`;
+      const fingers = CONFIG.gestures.thumbJaru ? 'four fingers and thumb' : 'four fingertips';
+      return this.stage === 0 ? 'Rest ' + fingers + ' below the line' : 'Lift and place them above the line';
     },
-    show(count) { UI.showCalib(this.prompt(), count, this.stage === 0 ? 'top' : 'bottom'); },
+    show(count) { UI.showCalib(this.prompt(), count ? count + ' detected · Hold still' : 'Hold still for one second', this.stage === 0 ? 'top' : 'bottom'); },
     begin() {
       phase = 'calibrate';
       for (const [, e] of held) if (e.timer) clearTimeout(e.timer);
@@ -5134,14 +5533,14 @@ const App = (() => {
       const need = this.need();
       const where = this.stage === 0 ? 'BOTTOM' : 'TOP';
       const msg = {
-        'too-few': `I felt ${count} of ${need}. Rest ${need === 5 ? 'all four fingers and the thumb' : 'all four fingers'} on the ${where} half and hold still.`,
-        'too-many': 'Too many touches. Keep your palm off the screen, then try again.',
-        'lifted': 'Keep your hand down for a moment. Lift it and try again.',
-        'too-close': 'Fingers are bunched together. Let them rest a little apart and try again.',
-        'too-wide': 'Fingers are spread too wide. Curl them in a little, relaxed, and try again.',
-        'wrong-half': `That was on the other half. Rest your hand on the ${where} half.`,
+        'too-few': `Only ${count} of ${need} touches detected`,
+        'too-many': 'Keep your palm off the screen',
+        'lifted': 'Hold still for one second',
+        'too-close': 'Space your fingers a little farther apart',
+        'too-wide': 'Bring your fingers closer together',
+        'wrong-half': `Place your fingers on the ${where.toLowerCase()} half`,
       }[reason] || 'Lift your hand and try again.';
-      UI.showCalib(msg, 'lift your hand to retry', this.stage === 0 ? 'top' : 'bottom');
+      UI.showCalib(msg, 'Lift your hand and try again', this.stage === 0 ? 'top' : 'bottom');
       Log.log('calibration-fail', { reason, count, half: this.half() });
     },
     stageDone(shape) {
@@ -5189,6 +5588,12 @@ const App = (() => {
   const KEYMAP = { KeyA: ['lower', 0], KeyS: ['lower', 1], KeyD: ['lower', 2], KeyF: ['lower', 3],
                    KeyJ: ['upper', 0], KeyK: ['upper', 1], KeyL: ['upper', 2], Semicolon: ['upper', 3] };
   function onKey(ev) {
+    if (Guide.active) { if (ev.key === 'Escape') Guide.close(); return; }
+    if (!document.getElementById('menu').hidden) {
+      if (ev.key === 'Escape') document.getElementById('btnClose').click();
+      return;
+    }
+    if (!document.getElementById('songEditor').hidden || (ev.code === 'Space' && ev.target.closest('button'))) return;
     if (ev.code === 'Space') { ev.preventDefault(); spaceThumb = true; return; }
     const m = KEYMAP[ev.code];
     if (!m) return;
@@ -5276,18 +5681,57 @@ const App = (() => {
   function showRaga() { if (phase === 'play' && !Learn.active) UI.showTag(ragaText()); }
 
   // ---- settings ---------------------------------------------------------------
-  const SETTINGS_VERSION = 3;   // 3: thumb jaru default changed to off
+  // Snapshot the shipped playing defaults before loading any personal settings.
+  // Share the hand, music and privacy choices. Keep the guide toggle separate
+  // so an eyes-free player can try Beginner without losing their usual display.
+  const shared = ['layout.handedness', 'audio.instrument', 'audio.masterVolume', 'music.raga',
+    'learn.song', 'learn.returnRaga', 'logging.persist'];
+  const modeKeys = PERSISTED.filter(k => !shared.includes(k));
+  const snapshot = () => Object.fromEntries(modeKeys.map(k => [k, getPath(k)]));
+  const defaults = snapshot();
+  const beginner = { ...defaults, 'ui.showZones': true, 'ui.hiRes': false, 'feedback.halfCue': false };
+  let mode = 'beginner', advancedPrefs = defaults;
+
   function saveSettings() {
-    const o = { _v: SETTINGS_VERSION };
+    const o = { _v: 4, _mode: mode, _beginnerGuides: mode === 'beginner' ? CONFIG.ui.showZones : beginner['ui.showZones'] };
+    if (mode === 'beginner') o._advanced = advancedPrefs;
     for (const k of PERSISTED) o[k] = getPath(k);
     store.set(SETTINGS_KEY, o);
   }
   function loadSettings() {
-    const o = store.get(SETTINGS_KEY);
-    if (!o) return;
-    if ((o._v || 1) < 3) delete o['gestures.thumbJaru'];   // older saves had it on by default
-    for (const k of PERSISTED) if (k in o && getPath(k) !== undefined) setPath(k, o[k]);
+    const o = store.get(SETTINGS_KEY) || { _mode: 'beginner' };
+    // A save from before modes existed may contain custom playing gestures.
+    mode = o._mode === 'beginner' ? 'beginner' : 'advanced';
+    beginner['ui.showZones'] = o._beginnerGuides ?? true;
+    if ((o._v || 1) < 3) delete o['gestures.thumbJaru'];
+    if (mode === 'beginner') advancedPrefs = { ...defaults, ...o._advanced };
+    for (const k of PERSISTED) {
+      if (mode === 'beginner' && modeKeys.includes(k)) setPath(k, beginner[k]);
+      else if (k in o && getPath(k) !== undefined) setPath(k, o[k]);
+    }
     if (!CONFIG.instruments[CONFIG.audio.instrument]) CONFIG.audio.instrument = 'mandolin';
+  }
+  function switchMode(next) {
+    if (mode === next) return;
+    if (mode === 'advanced') advancedPrefs = snapshot();
+    else beginner['ui.showZones'] = CONFIG.ui.showZones;
+    mode = next;
+    const preset = mode === 'beginner' ? beginner : advancedPrefs;
+    const thumbChanged = CONFIG.gestures.thumbJaru !== preset['gestures.thumbJaru'];
+    const retune = CONFIG.music.tonic !== preset['music.tonic'] || CONFIG.music.missingSlot !== preset['music.missingSlot'];
+    for (const k of modeKeys) setPath(k, preset[k]);
+    if (retune) recompute();
+    if (CONFIG.drone.enabled) AudioEngine.droneStart(baseMidi);
+    else AudioEngine.droneStop();
+    AudioEngine.setCueVolume(CONFIG.feedback.cueVolume);
+    UI.applyDisplay();
+    Surface.wake();
+    UI.syncMenu();
+    saveSettings();
+    if (thumbChanged) {
+      rebuildModel();
+      if (phase === 'calibrate' || (isTouchDevice && CONFIG.gestures.thumbJaru && !shapes?.lower.thumbOffset)) Calib.begin();
+    }
   }
   function applySetting(key, byLesson) {
     if (key === 'music.raga' && !byLesson) CONFIG.learn.returnRaga = null;   // the player chose this raga: it stays
@@ -5304,8 +5748,12 @@ const App = (() => {
         shapes = { lower: Inference.mirrorShape(shapes.lower), upper: Inference.mirrorShape(shapes.upper) };
         store.set(SHAPE_KEY, { shapes, w: innerWidth, h: innerHeight, thumb: CONFIG.gestures.thumbJaru });
       }
-      rebuildModel();
-    } else if (key === 'gestures.thumbJaru') rebuildModel();
+      if (phase === 'calibrate') Calib.begin();
+      else rebuildModel();
+    } else if (key === 'gestures.thumbJaru') {
+      if (phase === 'calibrate') Calib.begin();
+      else rebuildModel();
+    }
     else if (key === 'drone.type') { if (CONFIG.drone.enabled && phase !== 'begin') AudioEngine.droneStart(baseMidi); }
     else if (key.startsWith('ui.')) { UI.applyDisplay(); Surface.wake(); }
     else if (key === 'logging.persist') Log.setPersist(CONFIG.logging.persist);
@@ -5322,10 +5770,9 @@ const App = (() => {
   function begin() {
     if (phase !== 'begin') return;
     AudioEngine.unlock();          // synchronously inside the gesture
+    if (Guide.active) Guide.close();
     document.getElementById('begin').hidden = true;
-    Guide.stop();
     Surface.drop(innerWidth / 2, innerHeight / 2, 5, Math.max(innerWidth, innerHeight) * 0.018);   // a first ripple: the water is there
-    store.set(SEEN_KEY, true);
     Feedback.keepAwake();
     if (CONFIG.drone.enabled) AudioEngine.droneStart(baseMidi);
     Log.log('session-start', { touch: isTouchDevice, w: innerWidth, h: innerHeight, octaveMode: CONFIG.gestures.octaveMode, thumbJaru: CONFIG.gestures.thumbJaru });
@@ -5372,13 +5819,7 @@ const App = (() => {
     UI.init(App);
     Learn.init(App);
     Surface.init();
-    Guide.start();
-    if (Feedback.isApp) {   // running inside the iPhone app: audio ignores the silent switch, and it is already full screen
-      document.getElementById('silentNote').hidden = true;
-      document.getElementById('btnFull').hidden = true;
-    }
-    const r = recompute();
-    UI.setLoadStatus(`ready (${r.rendered} pluck tones rendered in ${r.ms.toFixed(0)} ms)`);
+    recompute();
     const saved = store.get(SHAPE_KEY);
     // A saved print is reused if the screen is about the same size and it has a thumb when the thumb is needed.
     if (saved && saved.shapes && isTouchDevice && Math.abs(saved.w - innerWidth) < 0.15 * innerWidth && Math.abs(saved.h - innerHeight) < 0.15 * innerHeight
@@ -5386,7 +5827,6 @@ const App = (() => {
       shapes = saved.shapes;
       if (shapes.lower.handedness !== CONFIG.layout.handedness) shapes = { lower: Inference.mirrorShape(shapes.lower), upper: Inference.mirrorShape(shapes.upper) };
     }
-    if (!store.get(SEEN_KEY)) document.getElementById('dataNote').hidden = false;
     // Water ripples are drawn after the note has been triggered, so they never add latency.
     Input.attach(document.getElementById('stage'), {
       down: pts => { onDown(pts); Surface.down(pts); },
@@ -5394,10 +5834,7 @@ const App = (() => {
       up: (pts, ev) => { onUp(pts, ev.type === 'touchcancel' || ev.type === 'pointercancel'); Surface.up(pts); },
       key: onKey, keyup: onKeyUp,
     });
-    const beginEl = document.getElementById('begin');
-    const go = e => { e.preventDefault(); begin(); };
-    beginEl.addEventListener('touchend', go, { passive: false });
-    beginEl.addEventListener('click', go);
+    Guide.init(isTouchDevice && !shapes, begin);
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) releaseAll();
       else if (phase !== 'begin') { AudioEngine.ensureRunning(); Feedback.keepAwake(); }
@@ -5410,7 +5847,7 @@ const App = (() => {
 
   function state() { return { phase, model, shapes, held, unknown: unknownCount, last: lastText, thumbDown: thumbDown(), calibStage: Calib.stage, octStrip: octStrip(), octave: octaveNow() }; }
 
-  return { boot, applySetting, recalibrate, fullscreen, exportLog, clearData, playArohanam, state, playNote, playLine, setRaga, returnRaga, saveSettings };
+  return { boot, releaseAll, isTouchDevice, get mode() { return mode; }, switchMode, applySetting, recalibrate, fullscreen, exportLog, clearData, playArohanam, state, playNote, playLine, setRaga, returnRaga, saveSettings };
 })();
 
 App.boot();

@@ -33,6 +33,7 @@ const { chromium } = require('playwright');
   };
   await scale('scale, fresh');
   await page.click('#gear'); await wait(200);
+  await page.click('[data-category="Songs"]');
   await page.selectOption('#songSel', 'sri-gananatha');
   await page.click('#btnLearn'); await wait(400);
   console.log('lesson started: raga', await page.evaluate(() => [CONFIG.music.raga, CONFIG.learn.returnRaga]));
@@ -47,7 +48,9 @@ const { chromium } = require('playwright');
   console.log('tag in Mohanam:', JSON.stringify(await tag()));
   // closed during a lesson: handed back at the next launch
   await page.evaluate(() => App.setRaga('mayamalavagowla'));
-  await page.click('#gear'); await wait(200); await page.selectOption('#songSel', 'ninnukori-mohanam'); await page.click('#btnLearn'); await wait(300);
+  await page.click('#gear'); await wait(200);
+  await page.click('[data-category="Songs"]');
+  await page.selectOption('#songSel', 'ninnukori-mohanam'); await page.click('#btnLearn'); await wait(300);
   console.log('Ninnukori lesson: raga', await page.evaluate(() => [CONFIG.music.raga, CONFIG.learn.returnRaga]));
   await page.reload(); await wait(600);
   console.log('after reload mid-lesson: raga', await page.evaluate(() => [CONFIG.music.raga, CONFIG.learn.returnRaga]));
