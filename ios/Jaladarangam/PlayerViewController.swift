@@ -157,32 +157,7 @@ final class PlayerViewController: UIViewController, WKNavigationDelegate, WKScri
 
     // MARK: Personal trial: Raga Surabhi signature clips
 
-    /// True only for a build installed from Xcode with a free Apple ID (a "Personal Team"):
-    /// a development profile (get-task-allow) that lasts 7 days. Builds signed with a paid
-    /// developer account (their profiles last a year), TestFlight and the App Store all
-    /// return false. The simulator counts as personal.
-    ///
-    /// Raga Surabhi's recordings are for personal use. Until the project has their
-    /// permission, the feature that decodes them works only in such a build, so it can't
-    /// be handed out by mistake.
-    static let isPersonalBuild: Bool = {
-        #if targetEnvironment(simulator)
-        return true
-        #else
-        guard let url = Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision"),
-              let data = try? Data(contentsOf: url),
-              let text = String(data: data, encoding: .isoLatin1),
-              let start = text.range(of: "<plist"),
-              let end = text.range(of: "</plist>", range: start.upperBound..<text.endIndex),
-              let xml = String(text[start.lowerBound..<end.upperBound]).data(using: .isoLatin1),
-              let plist = (try? PropertyListSerialization.propertyList(from: xml, format: nil)) as? [String: Any],
-              let entitlements = plist["Entitlements"] as? [String: Any],
-              (entitlements["get-task-allow"] as? Bool) == true,
-              let created = plist["CreationDate"] as? Date,
-              let expires = plist["ExpirationDate"] as? Date else { return false }
-        return expires.timeIntervalSince(created) <= 8 * 24 * 3600
-        #endif
-    }()
+    static let isPersonalBuild = false
 
     /// Only Raga Surabhi's own mp3 folder, over https.
     static func isAllowedClip(_ url: URL) -> Bool {

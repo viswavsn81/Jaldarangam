@@ -69,6 +69,16 @@ between the halves are safe. A faint gliding cue tells you the half changed.
    Ma, top Pa Da Ni Sa'.
    - **Along a row:** slide from Ri to the Ga finger's place → Ga. Past the end of a row it
      carries on: left of Sa is lower Ni, Da…; right of Sa' is upper Ri, Ga…
+   - **Two forms of a swara.** In Dwijavanti, touch Ri. Keep that finger down and
+     slide toward Ga at about 45° down for **G2** or 45° up for **G3**. Try
+     **Ri → G2 → Ri → G3** without lifting. Reverse the sideways direction for a
+     mirrored hand. This works for every two-form swara with the default
+     *Swaras crossed* and *By finger position* settings. For a direct tap, use
+     the upper or lower label in the circle.
+   - **Anya swaras.** Tap the larger centre label for the usual note. To play
+     the smaller label, tap it directly or swipe about 45° from an adjacent
+     finger toward it. In Kapi, swipe up from Ri toward Ga for G3, or down
+     from Pa toward Da for D1. A straight run still follows the written scale.
    - **Up into the other half:** slide from Sa straight up to Pa → **Sa Ri Ga Ma Pa**. Sa up
      and across to Da → **Sa Ri Ga Ma Pa Da**. Down works the same way (Pa → Pa Ma Ga Ri Sa).
    - **Swish phrases across both halves, like a swipe keyboard:** sweep over the places, for
@@ -125,6 +135,26 @@ between the halves are safe. A faint gliding cue tells you the half changed.
 A very soft low tick means a touch wasn't recognised as a finger. Nothing bad happened; just
 keep playing.
 
+### Bhashanga ragas
+
+In **Advanced → Sound → Anya swaras**, choose a raga and an extra pitch for
+each finger you want to change. Return to Beginner to play with the same
+choices. **Restore this raga’s defaults** resets only the selected raga.
+
+The menu shows physically available pitches, not a recommendation to use
+every pitch in that raga. Choose the forms your rendition uses. Each position
+supports two forms. Sa, Pa, omitted positions and existing pairs are preserved.
+Choices that duplicate or cross a neighbouring pitch are excluded.
+
+Two starting presets cover notes missing from the app’s written scales.
+
+- [Kapi](https://shrutipad.in/ragas/carnatic/kaapi) adds G3 and D1. The written
+  scale already includes N3 and N2.
+- [Sindhu Bhairavi](https://darbar.org/raga/sindhubhairavi/) adds R2, G3, M2,
+  D2 and N3 alongside the app’s usual R1, G2, M1, D1 and N2.
+
+Recording-based lessons are disabled in this release.
+
 ## Instruments
 - **Mandolin:** built-in plucked-string synth (two detuned strings, like a mandolin course).
   It rings and decays naturally.
@@ -149,7 +179,8 @@ Choose **Beginner → Songs** or **Advanced → Practice → Songs**, pick a son
 - Under them, the next note and how to play it, for example **Ga · bottom · ring finger**,
   or **Ri (upper) · bottom · middle finger · ↑ left thumb high**. Its finger's place on the
   glass glows, and so does the strip part to hold (it says *held* once your thumb is there).
-  A dashed ring shows the note after it.
+  Follow the moving dot along the arrow for slides. **Lift and tap** avoids
+  sounding the swaras between two distant notes. A dashed ring previews the next note.
 - The lesson moves on when you play that swara, by tap, slide or jaru. A wrong note flashes
   the ring orange and the lesson waits.
 - Buttons on the edge away from the octave strip (the right, for a right hand): ✕ end, ◀ ▶ previous / next line, ♪ listen to the line (it ripples the
@@ -174,30 +205,6 @@ Choose **Beginner → Songs** or **Advanced → Practice → Songs**, pick a son
   built in).
 - **Edit a copy**: opens a song as text with its octave marks (`S'` upper, `.D` lower) so you
   can correct it.
-
-### How a raga goes (personal trial, iPhone app built in Xcode only)
-- Advanced → Practice → Songs → **How this raga goes (Raga Surabhi)**, for the raga you are in.
-- The iPhone app downloads that raga's *Signature* clip from its ragasurabhi.com page, as Safari
-  would when you open the page. The phone reads the sung swaras and saves them as a lesson, one
-  line per phrase: **★ Desh: signature (Raga Surabhi)**. Nothing is uploaded, and the clip is
-  not kept.
-- In the lesson, ♪ plays the phrase as it was sung, in your sruti: her pitch line with its
-  gamakas, and her rise and fall in loudness. The whole phrase is handed to the phone's audio
-  system in advance, so it plays exactly on time. The swaras light up and the water ripples on
-  their finger places as they come. Then play it yourself, as with any song.
-- **Use the violin or the simple tone to hear the gamakas.** They hold one bow through the
-  phrase. The mandolin plucks each swara and dies away, so most of a gamaka is lost.
-- A lesson saved by version 0.14 still plays, but without her loudness and with a coarser pitch
-  line. Tap **How this raga goes** again to decode it afresh; the new lesson replaces it.
-- The written swaras are only a rough guide: the held notes, about half of the singing. On the
-  site's Arohanam/Avarohanam clips, where the right answer is known, about a quarter of them
-  come out wrong, because gamakas blur where one swara ends and the next begins. ♪ is the
-  reliable part.
-- **Locked to personal use.** Raga Surabhi's recordings are for personal use only. Until the
-  project has their permission, this works only in the iPhone app installed from Xcode with a
-  free Apple ID (see [ios/README.md](ios/README.md)). It is hidden on the website, and in any
-  build signed with a paid developer account, TestFlight or the App Store. Decoded lessons are
-  hidden there too. No Raga Surabhi audio or decoded phrases are in this repository.
 
 ## Settings
 
@@ -246,7 +253,7 @@ feedback, practice and display choices while you try Beginner.
     goes above Sa's height and N2 if it goes below (Desh). Ragas with one Ni are unchanged. The line is
     the middle of where that finger was calibrated, and it moves with your hand, so repeated
     high taps don't drag it up. *Sound → Raga & tuning → Two forms* can also pick the form
-    by direction (higher going up, lower coming down).
+    by scale direction instead.
   - The label when the raga changes says which swaras it leaves out, or has two forms.
   - **Tanpura** (default): a recording of a real tanpura, re-tuned to your Sa.
   - **Soft synth Sa–Pa**: the earlier drone.

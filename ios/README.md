@@ -135,15 +135,7 @@ Tap the gear and choose **Advanced → Feedback → Vibration → Test vibration
 or `{kind: 'notify', type: 'success'|'error'}`. The page uses it automatically when it finds
 it; in Safari it falls back as before.
 
-**Personal trial lock (Raga Surabhi).** `PlayerViewController.isPersonalBuild` is true only
-for a build installed from Xcode with a free Apple ID: its embedded provisioning profile
-allows debugging (`get-task-allow`) and lasts 7 days. The simulator also counts. The page
-gets it as `window.JDG_NATIVE.personalBuild`. Only then does the app answer
-`{kind: 'clip', id, url}` by downloading that Raga Surabhi mp3 (https, ragasurabhi.com,
-`/carnatic-music-mp3/` only, no disk cache) and passing it to
-`window.JDG_onClip(id, base64, error)`. A build signed with a paid developer account (a
-1-year profile), TestFlight or the App Store has it off. Raga Surabhi's recordings are for
-personal use. Lift the lock only once the project has their permission.
+Recording downloads are disabled for all builds in this release.
 
 **Debugging.** On the Mac, open Safari → Settings → Advanced → *Show features for web
 developers*. Then use **Develop → (your iPhone) → Jaladarangam** to see the page's console

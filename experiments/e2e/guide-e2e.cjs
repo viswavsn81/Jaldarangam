@@ -58,7 +58,7 @@ async function main() {
     await category('Hand');
     await tap('[data-key="ui.showZones"]');
     await mode('advanced');
-    // Every old preference must be reachable through exactly one detail page.
+    // The raga picker is shared by tuning and the per-raga anya swara editor.
     const all = await page.locator('#settings [data-key]').evaluateAll(es => es.map(e => e.dataset.key));
     const visited = [];
     for (const button of await page.locator('[data-category]').all()) {
@@ -72,13 +72,31 @@ async function main() {
         await tap('#goBack');
       }
     }
-    assert.deepEqual(visited.sort(), all.sort());
+    assert.deepEqual(visited.sort(), [...all, 'music.raga'].sort());
+    await category('Sound');
+    await group('Anya swaras');
+    const raga = key => page.selectOption('[data-key="music.raga"]', key);
+    const ga = '[aria-label="Ga extra note"]';
+    await raga('desh');
+    assert.equal(await page.inputValue(ga), '');
+    await page.selectOption(ga, 'G2');
+    assert.equal(await page.evaluate(() => Music.RAGAS.desh.swaras.Ga.anya.variant), 'G2');
+    assert.ok(!await page.isVisible('[aria-label="Ni extra note"]'));
+    await raga('kapi');
+    assert.equal(await page.inputValue(ga), 'G3');
+    await page.selectOption(ga, '');
+    assert.equal(await page.inputValue(ga), '');
+    await tap('#anyaReset');
+    assert.equal(await page.inputValue(ga), 'G3');
+    await raga('desh');
+    assert.equal(await page.inputValue(ga), 'G2');
     await category('Playing');
     await group('Octave & bend');
     await page.selectOption('[data-key="gestures.octaveInput"]', 'flick');
     await mode('beginner');
     await page.reload();
     assert.deepEqual((await state()).slice(0, 3), ['beginner', false, 'strip']);
+    assert.equal(await page.evaluate(() => Music.RAGAS.desh.swaras.Ga.anya.variant), 'G2');
     await tap('#playNow');
     assert.equal(await page.evaluate(() => App.state().phase), 'play');
     await tap('#gear');
@@ -104,7 +122,7 @@ async function main() {
     await mode('advanced');
     assert.deepEqual(await state(), ['advanced', false, 'both', 137]);
     assert.deepEqual(errors, []);
-    console.log('Tutorial, calibration, modes and all', visited.length, 'settings passed.');
+    console.log('Tutorial, calibration, modes, per-raga anya swaras and all', all.length, 'settings passed.');
   } finally {
     await browser.close();
   }

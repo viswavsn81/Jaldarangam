@@ -42,6 +42,42 @@ function slide(raga, start, startSlot, startRow, waypoints, { pxPerMs = 1.5, eve
 }
 const notes = evs => JSON.parse(JSON.stringify(evs.filter(e => e.type === 'zone').map(e => e.slot)));
 const types = evs => evs.map(e => e.type);
+
+test('a diagonal from Ri selects just one Dwijavanti Ga, even from an offset or mirrored hand', () => {
+  for (const sign of [1, -1]) for (const handedness of ['right', 'left']) for (const every of [3, 200]) {
+    const mirror = x => handedness === 'left' ? 580 - x : x;
+    const row = h => geom[h].map(z => ({ ...z, x: mirror(z.x) }));
+    const extra = { split: [2], geom: { lower: row('lower'), upper: row('upper') }, handedness };
+    const y = 300 + sign * 15;
+    const r = slide('dwijavanti', {x: mirror(260), y}, 1, 'lower',
+      [{x: mirror(320), y: y - sign * 60}], { extra, every });
+    assert.deepEqual(notes(r.events), [2]);
+    assert.equal(r.events.find(e => e.type === 'zone').form, sign);
+    assert.equal(r.tracker.s, 2);
+    assert.ok(!types(r.events).includes('octave'));
+  }
+});
+
+test('diagonal re-arms through Ri, reverses, and can continue sideways to Ma', () => {
+  const ri = at('lower', 1);
+  const path = [ri, { x:320, y:360 }, ri, { x:320, y:240 }, { x:380, y:240 }];
+  for (const pxPerMs of [0.28, 2.2]) {
+    const r = slide('dwijavanti', at('lower', 0), 0, 'lower', path, { pxPerMs, extra:{ split:[2] } });
+    assert.deepEqual(notes(r.events), [1, 2, 1, 2, 3]);
+    assert.deepEqual(r.events.filter(e => e.type === 'zone' && e.slot === 2).map(e => e.form), [-1, 1]);
+  }
+});
+
+test('split gestures preserve horizontal runs, vertical flicks, and the legacy direction option', () => {
+  const from = at('lower', 1), extra = { split:[2] };
+  const run = slide('dwijavanti', from, 1, 'lower', [at('lower', 3)], {extra});
+  assert.deepEqual(notes(run.events), [2, 3]);
+  assert.ok(!run.events.some(e => e.form));
+  const flick = slide('dwijavanti', from, 1, 'lower', [{x:260,y:345}], {extra});
+  assert.ok(types(flick.events).includes('octave'));
+  const legacy = slide('dwijavanti', from, 1, 'lower', [{x:320,y:240}]);
+  assert.deepEqual(notes(legacy.events), [2,3]);
+});
 const plain = v => JSON.parse(JSON.stringify(v));   // values from the module's own realm
 
 test('field: each zone centre is its slot; halfway up from Sa is Ga', () => {

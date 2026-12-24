@@ -171,6 +171,7 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
   pointer-events: none; opacity: 0; transition: opacity 0.8s;
 }
 #ragaTag.on { opacity: 0.9; }
+#lesson:not([hidden]) ~ #ragaTag { display: none; }
 #calib[hidden] { display: none; }
 #calibStage { display: block; margin-bottom: 8px; font-family: -apple-system, sans-serif; }
 #calib .count { display: block; font: 15px/1.3 -apple-system, sans-serif; margin-top: 8px; color: var(--muted); }
@@ -388,6 +389,12 @@ body.strip-right #lessonCtl { top: calc(max(2px, env(safe-area-inset-top)) + 66p
         <button id="btnRecal">Set up hand again</button>
         <button id="btnFull">Fullscreen</button>
         <button id="btnScale">Play ascending scale</button>
+        <div id="anyaBox" hidden>
+          <p class="note">Tap the centre for the usual note. For an extra note, tap its small label or swipe diagonally from the next finger position.</p>
+          <div id="anyaChoices"></div>
+          <p class="note" id="anyaHint"></p>
+          <button id="anyaReset">Restore this raga’s defaults</button>
+        </div>
         <p class="note" id="octaveHelp">Hold the edge strip with your other thumb. Hold high to raise the bottom notes or low to drop the top notes.</p>
         <p class="note" id="jaruHelp">Hold your thumb down and tap a finger to glide from the last note. Turning this on may start hand setup.</p>
         <div id="tempoBox">
@@ -571,6 +578,7 @@ const CONFIG = {
     tonic: 'C#',            // pitch class of Sa
     tonicOctave: 4,         // scientific octave of the middle Sa (C#4 = MIDI 61)
     raga: 'mayamalavagowla',
+    anya: {},                // overrides by raga key, shared between playing modes
     missingSlot: 'repeat',  // pentatonic ragas: 'repeat' (play next raga note up) | 'disable'
     twoForms: 'split',      // a swara with two forms (Desh's N3 / N2, Bhairavi's D2 / D1): 'split' = upper part of
                             //   its finger's place plays the higher form, lower part the lower | 'direction'
@@ -950,12 +958,15 @@ const Music = (() => {
    * - A swara the raga leaves out entirely is null (its finger plays the next swara up).
    * - A swara sung only one way is skipped by straight runs the other way (aroSkip / avaroSkip).
    * - A swara sung in two forms (Bhairavi: D2 going up, D1 coming down) keeps the arohanam
-   *   form, with the avarohanam form as .down.
+   *   form first. The alternate may occur later in the same run (Dwijavanti G3 ... G2).
    */
   function fromScale(name, aro, avaro, meta) {
     const forms = str => {
       const m = {};
-      for (const t of str.trim().split(/\s+/)) { const slot = LETTER_SLOT[t[0]]; if (slot && slot !== 'Sa' && !m[slot]) m[slot] = t; }
+      for (const t of str.trim().split(/\s+/)) {
+        const slot = LETTER_SLOT[t[0]];
+        if (slot && slot !== 'Sa') (m[slot] ||= []).push(t);
+      }
       return m;
     };
     const up = forms(aro), dn = forms(avaro);
@@ -963,8 +974,10 @@ const Music = (() => {
     for (const slot of SLOTS.slice(1, 7)) {
       const u = up[slot], d = dn[slot];
       if (!u && !d) { swaras[slot] = null; continue; }
-      swaras[slot] = sw(u || d);
-      if (u && d && u !== d) swaras[slot].down = sw(d);
+      const first = (u || d)[0];
+      const other = [...(d || []), ...(u || [])].find(v => v !== first);
+      swaras[slot] = sw(first);
+      if (other) swaras[slot].down = sw(other);
       if (!u) aroSkip.push(slot);
       if (!d) avaroSkip.push(slot);
     }
@@ -976,6 +989,55 @@ const Music = (() => {
     const own = SURABHI_KEYS[name];
     if (own) { RAGAS[own].aliases = [name, ...meta.aliases]; RAGAS[own].surabhi = name; continue; }
     RAGAS[name.toLowerCase().replace(/[^a-z]+/g, '')] = fromScale(name, aro, avaro, meta);
+  }
+
+  // Phrase-specific forms absent from the written scales. Keep them separate
+  // from .down: an ordinary descent must never select an anya swara by itself.
+  // Kapi's N3 is already in its ascent and retains its existing split with N2.
+  const ANYA_DEFAULTS = { kapi: ['G3', 'D1'], sindhubhairavi: ['R2', 'G3', 'M2', 'D2', 'N3'] };
+
+  // A gesture has two destinations (high / low). Preserve existing pairs,
+  // fixed Sa/Pa and omitted slots. Keep each pitch strictly between its
+  // neighbours, including their alternate forms (e.g. R2 and G1 coincide).
+  function anyaChoices(key) {
+    const swaras = RAGAS[key].swaras, rows = [];
+    const slots = SLOTS.filter(s => swaras[s]);
+    const pitches = s => {
+      const e = swaras[s];
+      return [e.semi, (e.down || e.anya || e).semi];
+    };
+    for (let i = 1; i < slots.length - 1; i++) {
+      const slot = slots[i], e = swaras[slot];
+      if (slot === 'Pa' || e.down) continue;
+      const low = Math.max(...pitches(slots[i - 1])), high = Math.min(...pitches(slots[i + 1]));
+      const choices = Object.keys(VARIANTS).filter(v => v[0] === slot[0] && v !== e.variant && VARIANTS[v] > low && VARIANTS[v] < high);
+      if (choices.length) rows.push({ slot, base:e.variant, selected:e.anya?.variant || '', choices });
+    }
+    return rows;
+  }
+  function setAnya(key, variants = ANYA_DEFAULTS[key] || []) {
+    const swaras = RAGAS[key].swaras, selected = [];
+    for (const e of Object.values(swaras)) if (e) delete e.anya;
+    for (const variant of variants) {
+      const row = anyaChoices(key).find(r => !r.selected && r.choices.includes(variant));
+      if (!row) continue;
+      swaras[row.slot].anya = sw(variant);
+      selected.push(variant);
+    }
+    return selected;
+  }
+  for (const key of Object.keys(ANYA_DEFAULTS)) setAnya(key);
+
+  function allowedOf(raga) {
+    const out = [];
+    for (const slot of SLOTS.slice(0, 7)) {
+      const e = raga.swaras[slot];
+      if (!e) continue;
+      out.push({ semi: e.semi, letter: slot[0] });
+      if (e.down) out.push({ semi: e.down.semi, letter: slot[0] });
+      if (e.anya) out.push({ semi: e.anya.semi, letter: slot[0], anya: true });
+    }
+    return out;
   }
 
   function tonicMidi(tonic, octave) {
@@ -991,7 +1053,7 @@ const Music = (() => {
    * missingSlot 'repeat': a slot the raga omits plays the next raga note up.
    * dir < 0 (coming down): a swara with two forms plays its avarohanam form.
    */
-  function resolveSlot(ragaKey, slot, missingSlot = 'repeat', dir = 0) {
+  function resolveSlot(ragaKey, slot, missingSlot = 'repeat', dir = 0, form = 0) {
     const raga = RAGAS[ragaKey];
     if (!raga) throw new Error('Unknown raga: ' + ragaKey);
     let i = SLOTS.indexOf(slot);
@@ -1002,7 +1064,11 @@ const Music = (() => {
       while (!entry && i < SLOTS.length - 1) entry = raga.swaras[SLOTS[++i]];
       if (!entry) return null;
     }
-    if (dir < 0 && entry.down) entry = entry.down;
+    // Explicit high/low is independent of the direction of travel.
+    const alt = entry.down || entry.anya;
+    if (form && alt) {
+      if ((alt.semi - entry.semi) * form > 0) entry = alt;
+    } else if (dir < 0 && entry.down) entry = entry.down;
     return { slot, swara: SLOTS[i], variant: entry.variant, semi: entry.semi, gamakaProfile: entry.gamakaProfile };
   }
 
@@ -1034,7 +1100,7 @@ const Music = (() => {
   function stepSwara(ragaKey, semi, steps) {
     const sc = scale(ragaKey, steps < 0 ? -1 : 1), other = scale(ragaKey, steps < 0 ? 1 : -1), n = sc.length;
     const oct = Math.floor(semi / 12), within = semi - 12 * oct;
-    let idx = sc.findIndex((s, i) => s.semi === within || other[i].semi === within);
+    let idx = sc.findIndex((s, i) => s.semi === within || other[i].semi === within || RAGAS[ragaKey].swaras[s.swara].anya?.semi === within);
     if (idx < 0) idx = sc.reduce((b, s, i) => (s.semi <= within ? i : b), 0);
     if (!steps) return { semi, swara: sc[idx].swara };
     const k = idx + steps;
@@ -1043,10 +1109,15 @@ const Music = (() => {
   }
 
   /** Display name for a pitch: Sa..Ni, "Sa'" for upper Sa, arrows for other octaves. */
-  function labelOf(ragaKey, semi) {
+  function labelOf(ragaKey, semi, showForm = false) {
     const oct = Math.floor(semi / 12), within = semi - 12 * oct;
-    const s = scale(ragaKey).find(x => x.semi === within) || scale(ragaKey, -1).find(x => x.semi === within);
-    const name = s ? s.swara : '?';
+    const swaras = RAGAS[ragaKey].swaras;
+    const slot = SLOTS.find(s => {
+      const e = swaras[s];
+      return e && (e.semi === within || e.down?.semi === within || e.anya?.semi === within);
+    });
+    const e = swaras[slot], alt = e?.down || e?.anya;
+    const name = showForm && alt ? (within === e.semi ? e : alt).variant : slot || '?';
     if (within === 0 && oct === 1) return "Sa'";
     return name + (oct > 0 ? '↑'.repeat(oct) : oct < 0 ? '↓'.repeat(-oct) : '');
   }
@@ -1063,19 +1134,19 @@ const Music = (() => {
   function playableMidis(ragaKey, baseMidi, octaves, missingSlot = 'repeat') {
     const set = new Set();
     const lo = Math.min(...octaves), hi = Math.max(...octaves);
-    for (const slot of SLOTS) for (const dir of [1, -1]) {
-      const r = resolveSlot(ragaKey, slot, missingSlot, dir);
+    for (const slot of SLOTS) for (const form of [1, -1]) {
+      const r = resolveSlot(ragaKey, slot, missingSlot, 0, form);
       if (!r) continue;
       for (const o of octaves) set.add(midiFor(baseMidi, r.semi, o));
     }
     // Jaru slides can step a little past the ends.
-    for (const s of [...scale(ragaKey), ...scale(ragaKey, -1)]) { set.add(baseMidi + s.semi + 12 * (lo - 1)); set.add(baseMidi + s.semi + 12 * (hi + 1)); }
+    for (const s of allowedOf(RAGAS[ragaKey])) { set.add(baseMidi + s.semi + 12 * (lo - 1)); set.add(baseMidi + s.semi + 12 * (hi + 1)); }
     const all = [...set].sort((a, b) => a - b);
     const min = baseMidi + 12 * lo - 3, max = baseMidi + 12 * (hi + 1) + 3;
     return all.filter(m => m >= min && m <= max);
   }
 
-  return { PITCH_CLASSES, TONIC_NAMES, SLOTS, VARIANTS, RAGAS, tonicMidi, resolveSlot, scale, directionSlots, stepSwara, labelOf, nearestOctave, midiFor, midiToHz, playableMidis };
+  return { PITCH_CLASSES, TONIC_NAMES, SLOTS, VARIANTS, RAGAS, anyaChoices, setAnya, allowedOf, tonicMidi, resolveSlot, scale, directionSlots, stepSwara, labelOf, nearestOctave, midiFor, midiToHz, playableMidis };
 })();
 /*@end music*/
 
@@ -1275,11 +1346,21 @@ const Songs = (() => {
     })));
     const octs = marked ? all.map(x => x.n.oct || 0) : inferOctaves(all.map(x => x.base), scaleOf(raga));
     all.forEach((x, k) => {
-      const n = x.n, oct = octs[k];
+      const n = x.n, pitch = song.sections[x.si].lines[x.li].pitch;
+      // Decoded signatures use absolute octave and form, even in lines with no octave marks.
+      const oct = pitch ? (n.oct || 0) : octs[k];
       n.octave = oct;
       n.semi = x.base + 12 * oct;
       const e = raga.swaras[SLOT_OF[n.letter]];
-      if (e && e.down) n.altSemi = n.semi + e.down.semi - e.semi;   // a swara with two forms: either counts
+      if (e?.down || e?.anya) {
+        const alt = (e.down || e.anya).semi + 12 * oct;
+        const exact = pitch?.semis?.[n.i];
+        // Older saved signatures contain only the contour. Sample the held pitch.
+        const k0 = pitch?.on?.[n.i];
+        const cents = k0 == null ? null : pitch.c?.[k0 + 1] ?? pitch.c?.[k0];
+        if (exact === alt || (exact == null && cents != null && Math.abs(cents / 100 - alt) < 0.45)) n.semi = alt;
+        if (exact == null && e.down) n.altSemi = n.semi === alt ? x.base + 12 * oct : alt;
+      }
       n.finger = fingering(n.letter, oct);
     });
     const missing = sections.reduce((a, s) => a + s.lines.reduce((b, l) => b + l.notes.filter(n => n.skip).length, 0), 0);
@@ -1377,7 +1458,34 @@ const Songs = (() => {
   }
   /** The fingering to show: with the octave strip (strip = which thumb), its own rule. */
   function fingerFor(n, strip) {
-    return strip && n.letter && n.octave != null ? fingering(n.letter, n.octave, true) : n.finger;
+    return (strip || !n.finger) && n.letter && n.octave != null ? fingering(n.letter, n.octave, !!strip) : n.finger;
+  }
+  // Use the same physical row and finger assignment as the lesson. A leap,
+  // row change or octave change needs a fresh tap, not a sweep through intervening notes.
+  function guideMove(prev, n, raga, strip, split, zones, before) {
+    const to = fingerFor(n, strip), from = prev && fingerFor(prev, strip);
+    const e = raga.swaras[SLOT_OF[n.letter]];
+    const semi = n.semi - 12 * n.octave;
+    const alt = e?.down || e?.anya;
+    const label = alt ? (semi === alt.semi ? alt : e).variant : noteName(n).split(' ')[0];
+    const adjacent = zones && from?.playable && to.playable && from.half === to.half && from.flick === to.flick &&
+      Math.abs(FINGERS.indexOf(from.finger) - FINGERS.indexOf(to.finger)) === 1;
+    const skip = prev && (prev.semi < n.semi ? raga.aroSkip : raga.avaroSkip);
+    // A plain scale tone uses the centre unless a diagonal is needed to
+    // deliberately land on a note skipped in this direction (e.g. Kapi Ga).
+    const choose = e?.anya ? semi === alt.semi || (adjacent && skip?.includes(SLOT_OF[n.letter])) : split && alt;
+    const form = choose ? (semi === Math.max(e.semi, alt.semi) ? 1 : -1) : 0;
+    // After one diagonal, another one in the same direction would run off
+    // the row. Show a fresh tap for the next borrowed note in that case.
+    const approach = adjacent && before && guideMove(before, prev, raga, strip, split, zones);
+    const back = approach?.slide && approach.form && before.semi === n.semi && semi !== e?.anya?.semi ? approach.form : 0;
+    const reset = approach?.slide && approach.form && form && !back;
+    const slide = adjacent && !reset && (!to.flick || strip) && (form || (!e?.down && !skip?.includes(SLOT_OF[n.letter])));
+    let action = !prev ? 'Tap' : prev.semi === n.semi ? 'Tap again' : 'Lift and tap';
+    if (slide) action = form ? (form > 0 ? 'Swipe 45° up' : 'Swipe 45° down') : 'Slide';
+    else if (form) action += form > 0 ? ' high' : ' low';
+    if (slide && back) action = 'Slide back';
+    return { from, to, label, form, back, slide: !!slide, action: to.playable ? action : 'Outside playing range' };
   }
   function direction(n, strip) {
     const f = fingerFor(n, strip);
@@ -1470,7 +1578,7 @@ const Songs = (() => {
     },
   ];
 
-  return { LETTERS, BUILT_IN, noteToken, tokens, isSwaraLine, parseLine, parseText, guessRaga, semiOf, compile, inferOctaves, lineText, fingering, fingerFor, noteName, glyph, direction, octaveWords, matches };
+  return { LETTERS, BUILT_IN, noteToken, tokens, isSwaraLine, parseLine, parseText, guessRaga, semiOf, compile, inferOctaves, lineText, fingering, fingerFor, guideMove, noteName, glyph, direction, octaveWords, matches };
 })();
 /*@end songs*/
 
@@ -2017,7 +2125,10 @@ const Gestures = (() => {
   function emitZone(tr, why, t, events) {
     // resting on a skipped swara makes it sound: that is a landing already
     const land = why === 'dwell';
-    events.push(Object.assign({ type: 'zone', slot: tr.k, dir: tr.dir || 0, stepMs: t - tr.lastStepT, why }, land ? { land } : {}));
+    const ev = { type: 'zone', slot: tr.k, dir: tr.dir || 0, stepMs: t - tr.lastStepT, why };
+    if (tr.diagonal?.slot === tr.k) ev.form = tr.diagonal.form; // keep the choice through queued fill
+    if (land) ev.land = true;
+    events.push(ev);
     tr.lastStepT = t; tr.sounded = tr.k; tr.skip = null; tr.sliding = true; tr.landAt = land ? null : t; tr.landZone = !land;
   }
 
@@ -2033,7 +2144,7 @@ const Gestures = (() => {
     tr.sliding = true; tr.dir = dir;
     const j = ((tr.k % 7) + 7) % 7;
     const way = dir > 0 ? o.aro : o.avaro;
-    if (!way || way.includes(j)) {
+    if (!way || way.includes(j) || tr.diagonal?.slot === tr.k) {
       tr.skip = null;
       if (tr.k !== tr.sounded) emitZone(tr, 'pass', t, events);
     } else if ((o.aro && o.aro.includes(j)) || (o.avaro && o.avaro.includes(j))) {
@@ -2050,6 +2161,43 @@ const Gestures = (() => {
     events.push({ type: 'octave', octave: tr.octave });
   }
   const rowLockOf = o => (o.gamakam ? (o.startRow === 'upper' ? 1 : 0) : null);   // with pitch bend on, up/down bends instead of climbing
+
+  // A diagonal to a two-form neighbour uses height for pitch choice. Counting
+  // that height as a climb as well would turn Ri -> high Ga into Ri -> Ga -> Ma.
+  function diagonalStep(tr, p, o, s) {
+    const row = o.geom[o.startRow];
+    if (tr.homeC == null) {
+      tr.homeC = rowAt(row, tr.x0).c;
+      tr.pivot = { x: tr.x0, y: tr.y0, k: o.startSlot };
+    }
+    const horizontal = o.startSlot + rowAt(row, p.x).c - tr.homeC;
+    const a = tr.pivot, dx = Math.abs(p.x - a.x), dy = a.y - p.y;
+    const slot = a.k + Math.sign(horizontal - a.k);
+    const distance = Math.abs(horizontal - a.k);
+    const same = tr.diagonal?.slot === slot;
+    const slope = Math.abs(dy) / Math.max(1, dx);
+    // About 30–50 degrees on approach. Give a landed finger room to settle
+    // and retrace its path without switching rows or choosing the other form.
+    if (same && distance > 1.45 && tr.diagonal.reached && Math.abs(dy) <= tr.diagonal.reached * 1.35) {
+      // Carry a sideways continuation (Ga -> Ma) along this row. Rejoin
+      // the normal field once the finger returns to the row's height.
+      if (Math.abs(s - horizontal) > 0.1) return horizontal;
+    }
+    if (distance <= 1.45 && o.split.includes((slot + 7) % 7) &&
+        (tr.k === a.k || (same && tr.k === slot)) &&
+        ((distance >= 0.2 && slope >= 0.55 && slope < o.swipeVerticality) ||
+         (same && slope < 1.6 && distance > 0.12))) {
+      if (!same || (tr.k === a.k && slope >= 0.55)) tr.diagonal = { slot, form: Math.sign(dy) };
+      if (distance >= 0.5 + o.jaruHysteresis && distance <= 1.1) tr.diagonal = { ...tr.diagonal, reached: dx };
+      return horizontal;
+    }
+    tr.diagonal = null;
+    // Re-arm on the next finger place, including Ri reached by sliding from Sa.
+    if (a.k !== Math.round(horizontal) && Math.abs(horizontal - s) < 0.25 && Math.abs(horizontal - Math.round(horizontal)) < 0.13) {
+      tr.pivot = { x: p.x, y: p.y, k: Math.round(horizontal) };
+    }
+    return s;
+  }
 
   function zoneUpdate(tr, p, o, events, dt, dx, dy) {
     const lock = rowLockOf(o), home = o.startRow === 'upper' ? 1 : 0;
@@ -2079,7 +2227,8 @@ const Gestures = (() => {
     if ((tr.state === 'window' || tr.state === 'shifted') && dt > o.swipeWindowMs) { tr.state = 'held'; tr.baseY = p.y; events.push({ type: 'settle' }); }
 
     // 2) walk the field: every slot crossed is a step (with hysteresis)
-    const s = f.s - tr.off, h = o.jaruHysteresis;
+    const raw = f.s - tr.off, h = o.jaruHysteresis;
+    const s = o.split?.length && !tr.octave ? diagonalStep(tr, p, o, raw) : raw;
     tr.s = s;
     tr.arc = (tr.arc || 0) + (tr.hist && tr.hist.length ? Math.hypot(p.x - tr.hx, p.y - tr.hy) : 0);   // distance travelled on the glass
     tr.hx = p.x; tr.hy = p.y;
@@ -3213,7 +3362,7 @@ const Feedback = (() => {
   // Personal trial: only the iPhone app installed from Xcode with a free Apple ID says
   // personalBuild (see ios/). There the app downloads a Raga Surabhi clip for the page,
   // which can't fetch it itself. Never on the website, never in a build handed to anyone.
-  const personal = !!bridge && !!(window.JDG_NATIVE && window.JDG_NATIVE.personalBuild);
+  const personal = false; // Recording integration disabled in public builds.
   const clipWait = new Map();
   let clipId = 0;
   if (personal) window.JDG_onClip = (id, b64, err) => {
@@ -3925,6 +4074,7 @@ const Learn = (() => {
       app.saveSettings();
     }
     comp = Songs.compile(song, Music.RAGAS);
+    $('ragaTag').classList.remove('on');
     pos = 0; lineKey = ''; active = true; doneAt = 0;
     $('lesson').hidden = false; $('lessonCtl').hidden = false;
     render();
@@ -4011,11 +4161,22 @@ const Learn = (() => {
     if (tw > sw && curEl) x = Math.max(sw - tw - 8, Math.min(8, sw / 2 - curEl.offsetLeft - curEl.offsetWidth / 2));
     track.style.transform = `translateX(${Math.round(x)}px)`;
 
-    const n = f.n, nx = comp.flat[pos + 1];
-    const F = fing(n), ow = Songs.octaveWords(F.flick, stripSide());
+    const nx = comp.flat[pos + 1];
+    showMove(f.n, previous(f), previous(f, 2), nx && nx.si === f.si && nx.li === f.li && nx.n);
+  }
+
+  function previous(f, count = 1) {
+    const last = comp.flat[pos - count];
+    return last && last.li === f.li && last.si === f.si ? last.n : null;
+  }
+  const moveFor = (prev, n, before) => Songs.guideMove(prev, n, Music.RAGAS[CONFIG.music.raga], stripSide(),
+    CONFIG.music.twoForms === 'split', CONFIG.gestures.slideMap === 'zones', before);
+  function showMove(n, prev, before, next) {
+    const m = moveFor(prev, n, before), F = m.to, ow = Songs.octaveWords(F.flick, stripSide());
     const fl = ow ? `<span class="fl">${F.flick > 0 ? '↑' : '↓'} ${ow}</span>` : '';
-    const then = nx && nx.si === f.si && nx.li === f.li ? `<span class="then">then ${Songs.noteName(nx.n)}</span>` : '';
-    $('lessonNext').innerHTML = `<span class="sw">${Songs.noteName(n)}</span>${F.half === 'lower' ? 'bottom' : 'top'} · ${F.finger} finger ${fl}${then}`;
+    const then = next ? `<span class="then">then ${moveFor(n, next).label}</span>` : '';
+    const where = m.slide ? '' : ` · ${F.half === 'lower' ? 'bottom' : 'top'} · ${F.finger} finger`;
+    $('lessonNext').innerHTML = `<span class="sw">${m.label}</span>${m.action}${where} ${fl}${then}`;
   }
 
   /** Which thumb holds the octave strip ('left' | 'right'), or null when octaves are flicked. */
@@ -4060,7 +4221,6 @@ const Learn = (() => {
       const at = t;
       timers.push(setTimeout(() => {
         if (!listen) return;
-        listen.at = n;
         sound(n, Math.max(120, n.dur * beat * 0.95));
         markListen(n);
       }, at));
@@ -4084,7 +4244,7 @@ const Learn = (() => {
     const at = sec => Math.max(0, (h.at + sec - ctx.currentTime) * 1000);
     (P.on || []).forEach((k, i) => {
       const n = notes[i];
-      if (n && k != null) timers.push(setTimeout(() => { if (!listen) return; listen.at = n; markListen(n); ripple(n); }, at(k * P.step / 1000)));
+      if (n && k != null) timers.push(setTimeout(() => { if (!listen) return; markListen(n); ripple(n); }, at(k * P.step / 1000)));
     });
     timers.push(setTimeout(() => { listen = null; render(); }, at(P.c.length * P.step / 1000) + 300));
     listen = { timers, at: null, off: () => h.stop() };
@@ -4152,6 +4312,11 @@ const Learn = (() => {
   }
 
   function markListen(n) {
+    listen.before = listen.prev;
+    listen.prev = listen.at;
+    listen.at = n;
+    listen.since = performance.now();
+    showMove(n, listen.prev, listen.before);
     for (const c of cells) { c.el.classList.toggle('cur', c.n === n); c.el.classList.toggle('done', c.n.i < n.i); }
   }
   function hint() {
@@ -4168,9 +4333,34 @@ const Learn = (() => {
     if (!f) return;
     const nx = !listen && comp.flat[pos + 1];
     if (nx) ring(g, st, nx.n, now, true);
-    return ring(g, st, f.n, now, false);
+    const m = listen?.at ? moveFor(listen.prev, f.n, listen.before) : moveFor(previous(f), f.n, previous(f, 2));
+    const progress = listen?.at ? (now - listen.since) / 155 : (now % 1250) / 750;
+    ring(g, st, f.n, now, false, m, progress);
   }
-  function ring(g, st, n, now, faint) {
+  function trail(g, a, z, form, progress, back) {
+    if (back) {
+      const offset = (a.x - z.x) * 0.82;
+      a = { x:z.x + offset, y:z.y - back * Math.abs(offset) };
+    }
+    const dx = z.x - a.x, dy = form ? -form * Math.abs(dx) : z.y - a.y;
+    const len = Math.hypot(dx, dy);
+    if (len < 20) return;
+    const end = form ? Math.min(len * 0.82, (dy < 0 ? a.y - 12 : innerHeight - a.y - 12) * Math.SQRT2) : len - 15;
+    const start = Math.min(15, end / 3);
+    const t = Math.max(0, Math.min(1, progress));
+    g.save();
+    g.translate(a.x, a.y);
+    g.rotate(Math.atan2(dy, dx));
+    g.lineCap = 'round'; g.lineJoin = 'round';
+    g.beginPath(); g.moveTo(start, 0); g.lineTo(end, 0);
+    g.moveTo(end - 7, -6); g.lineTo(end, 0); g.lineTo(end - 7, 6);
+    g.strokeStyle = '#052729'; g.lineWidth = 6; g.stroke();
+    g.strokeStyle = '#93f9e5'; g.lineWidth = 2.5; g.stroke();
+    g.beginPath(); g.arc(start + Math.max(0, end - start - 10) * t, 0, 6, 0, 2 * Math.PI);
+    g.fillStyle = '#f7fffa'; g.fill(); g.strokeStyle = '#1c9789'; g.stroke();
+    g.restore();
+  }
+  function ring(g, st, n, now, faint, m, progress) {
     const F = fing(n), H = st.model.halves[F.half], z = H && H.zones[F.finger];
     if (!z) return;
     const r = H.spacing * 0.42;
@@ -4180,7 +4370,9 @@ const Learn = (() => {
       return;
     }
     const pulse = 0.5 + 0.5 * Math.sin(now / 260);
-    const miss = now - missAt < 450;
+    const miss = active && now - missAt < 450;
+    g.fillStyle = '#0c2326';
+    g.beginPath(); g.arc(z.x, z.y, r, 0, Math.PI * 2); g.fill();
     g.fillStyle = miss ? 'rgba(255,140,90,0.30)' : `rgba(255,205,110,${0.16 + 0.12 * pulse})`;
     g.beginPath(); g.arc(z.x, z.y, r, 0, Math.PI * 2); g.fill();
     g.strokeStyle = miss ? 'rgba(255,150,100,0.95)' : `rgba(255,217,138,${0.6 + 0.35 * pulse})`;
@@ -4188,7 +4380,12 @@ const Learn = (() => {
     g.beginPath(); g.arc(z.x, z.y, r + 3 * pulse, 0, Math.PI * 2); g.stroke();
     g.fillStyle = 'rgba(255,230,170,0.95)';
     g.font = '600 15px -apple-system, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillText(Songs.noteName(n).replace(' (upper)', '').replace(' (lower)', ''), z.x, z.y);
+    g.fillText(m.label, z.x, z.y);
+    if (m.slide) trail(g, H.zones[m.from.finger], z, m.form, progress, m.back);
+    else if (m.form) {
+      g.beginPath(); g.arc(z.x, z.y - m.form * r * 0.62, 4, 0, 2 * Math.PI);
+      g.fillStyle = '#93f9e5'; g.fill();
+    }
     if (F.flick && st.octStrip) {
       // the octave strip part to hold: glows until held
       const S = st.octStrip, up = F.flick > 0, ok = st.octave === Math.sign(F.flick);
@@ -4203,7 +4400,6 @@ const Learn = (() => {
       g.beginPath(); g.moveTo(z.x, y0); g.lineTo(z.x, y1);
       g.moveTo(z.x - 6, y1 + (up ? 6 : -6)); g.lineTo(z.x, y1); g.lineTo(z.x + 6, y1 + (up ? 6 : -6)); g.stroke();
     }
-    return z; // The lesson already drew this finger's note.
   }
 
   // ---- menu: song picker -----------------------------------------------------
@@ -4313,7 +4509,14 @@ const Learn = (() => {
     fillPicker();
   }
 
-  return { init, start, stop, played, draw, get active() { return active; } };
+  function refreshForms() {
+    if (!active || song.raga !== CONFIG.music.raga) return;
+    stopListen();
+    comp = Songs.compile(song, Music.RAGAS);
+    lineKey = '';
+    render();
+  }
+  return { init, start, stop, played, draw, refreshForms, get active() { return active; } };
 })();
 
 /* =====================================================================
@@ -4391,6 +4594,7 @@ const UI = (() => {
     Sound: {
       Instrument: { hint: 'Voice, volume and bowing', items: [...sound, 'audio.bowing', 'soundHelp'] },
       'Raga & tuning': { hint: 'Scale, tonic and swara variants', items: ['music.raga', 'music.tonic', 'music.missingSlot', 'music.twoForms', 'btnScale'] },
+      'Anya swaras': { hint: 'Choose extra notes for each raga', items: ['music.raga', 'anyaBox'] },
       Drone: { hint: 'Tanpura or soft synth', items: ['drone.enabled', 'drone.type', 'drone.volume'] },
     },
     Playing: {
@@ -4461,7 +4665,34 @@ const UI = (() => {
       el.hidden = false;
       $('settings').append(el);
     }
+    if (visible.includes('anyaBox')) showAnya();
     $('detail').scrollTop = 0;
+  }
+
+  function showAnya() {
+    const key = CONFIG.music.raga, rows = Music.anyaChoices(key);
+    const list = $('anyaChoices');
+    list.replaceChildren();
+    const update = variants => {
+      const saved = Music.setAnya(key, variants);
+      if (variants === undefined) delete CONFIG.music.anya[key];
+      else CONFIG.music.anya[key] = saved;
+      app.applySetting('music.anya');
+      showAnya();
+    };
+    for (const { slot, base, selected, choices } of rows) {
+      const label = document.createElement('label'), select = document.createElement('select');
+      label.className = 'row';
+      label.append(slot + ' · ' + base, select);
+      select.setAttribute('aria-label', slot + ' extra note');
+      select.add(new Option('No extra note', ''));
+      for (const v of choices) select.add(new Option(v + (Music.VARIANTS[v] > Music.VARIANTS[base] ? ' · swipe up' : ' · swipe down'), v));
+      select.value = selected;
+      select.onchange = () => update(rows.map(r => r.slot === slot ? select.value : r.selected).filter(Boolean));
+      list.append(label);
+    }
+    $('anyaHint').textContent = 'Only available pitches are shown. Existing pairs and omitted notes stay unchanged.';
+    $('anyaReset').onclick = () => update();
   }
 
   function showCategories() {
@@ -4508,7 +4739,10 @@ const UI = (() => {
           };
           const frow = document.createElement('div'); frow.className = 'row findrow'; frow.appendChild(find); root.appendChild(frow);
         }
-        input.onchange = () => { setPath(s.key, input.value); app.applySetting(s.key); };
+        input.onchange = () => {
+          setPath(s.key, input.value); app.applySetting(s.key);
+          if (s.key === 'music.raga' && !$('anyaBox').hidden) showAnya();
+        };
       } else if (s.type === 'check') {
         input = document.createElement('input'); input.type = 'checkbox';
         input.checked = !!getPath(s.key);
@@ -4674,14 +4908,13 @@ const UI = (() => {
     label(octave < 0, (S.yMid + H) / 2, '↓ 8va', 'P D N');
   }
 
-  function drawZones(model, debug, lessonZone) {
+  function drawZones(model, debug) {
     const raga = CONFIG.music.raga;
     for (const h of Inference.HALVES) {
       const H = model.halves[h], zs = H.zones;
       const cur = model.currentHalf === h;
       Inference.FINGERS.forEach((f, i) => {
         const z = zs[f];
-        if (z === lessonZone) return;
         const r = Music.resolveSlot(raga, CONFIG.layout.halves[h][i], CONFIG.music.missingSlot);
         const lower = h === 'lower';
         g.strokeStyle = lower ? (cur ? '#edbf7ba6' : '#edbf7b66') : (cur ? '#86e2d4a6' : '#86e2d466');
@@ -4691,7 +4924,22 @@ const UI = (() => {
         g.fill(); g.stroke();
         g.fillStyle = lower ? '#f6d196' : '#93e4d7';
         g.font = '17px Georgia, serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-        g.fillText(r ? r.swara : '·', z.x, z.y);
+        const e = r && Music.RAGAS[raga].swaras[r.swara];
+        if (e?.anya) {
+          const sign = Math.sign(e.anya.semi - e.semi);
+          g.font = '600 14px -apple-system, sans-serif';
+          g.fillText(e.variant, z.x, z.y);
+          g.font = '500 12px -apple-system, sans-serif';
+          g.fillStyle = '#93f9e5';
+          g.fillText(e.anya.variant, z.x, z.y - sign * H.spacing * 0.26);
+        } else if (e?.down && CONFIG.music.twoForms === 'split') {
+          const high = e.semi > e.down.semi ? e : e.down;
+          const low = high === e ? e.down : e;
+          g.font = '600 13px -apple-system, sans-serif';
+          const offset = Math.min(10, H.spacing * 0.16);
+          g.fillText(high.variant, z.x, z.y - offset);
+          g.fillText(low.variant, z.x, z.y + offset);
+        } else g.fillText(r ? r.swara : '·', z.x, z.y);
         if (debug) {
           g.setLineDash([3, 5]);
           g.strokeStyle = 'rgba(143,166,138,0.25)';
@@ -4731,10 +4979,9 @@ const UI = (() => {
       g.fillText(ph < 0.5 ? 'breathe in' : 'breathe out', innerWidth / 2, innerHeight / 2);
     }
     if (st.octStrip && !CONFIG.ui.dim) drawOctaveStrip(st.octStrip, st.octave);
-    const lessonZone = Learn.draw(g, st);
-    if (CONFIG.ui.dim && !CONFIG.ui.debug) { ripples.length = 0; return; }
     const debug = CONFIG.ui.debug;
-    if (st.model && (CONFIG.ui.showZones || debug) && st.phase === 'play') drawZones(st.model, debug, lessonZone);
+    if (st.model && (st.phase === 'play' && !CONFIG.ui.dim && (CONFIG.ui.showZones || debug))) drawZones(st.model, debug);
+    Learn.draw(g, st);
     const now = performance.now();
     for (let i = ripples.length - 1; i >= 0; i--) {
       const r = ripples[i], age = (now - r.born) / 800;
@@ -4800,7 +5047,7 @@ const App = (() => {
   const PERSISTED = ['audio.instrument', 'music.raga', 'music.tonic', 'music.missingSlot', 'audio.masterVolume', 'drone.enabled', 'drone.volume', 'drone.type', 'ui.water', 'ui.breathing', 'ui.breathsPerMin', 'ui.breathWords', 'ui.breathGlow', 'ui.hiRes',
     'layout.handedness', 'gestures.octaveInput', 'gestures.octaveMode', 'gestures.thumbJaru', 'gestures.jaruGlideMs', 'gestures.slideNotes', 'gestures.landNote', 'gestures.slidePitch', 'gestures.glideMagnet', 'gestures.landPredict', 'gestures.jaruStepFactor', 'gestures.slideMap', 'gestures.gamakam',
     'feedback.haptics', 'feedback.fretHaptic', 'feedback.fretClickSound', 'feedback.halfCue', 'feedback.edgeTick', 'feedback.cueVolume', 'ui.mode', 'ui.showZones', 'ui.dim', 'ui.debug', 'logging.persist',
-    'learn.song', 'learn.strictOctave', 'learn.tempo', 'learn.returnRaga', 'audio.tempo', 'audio.notesPerBeat', 'audio.bowing', 'ui.showSpeed', 'music.twoForms'];
+    'learn.song', 'learn.strictOctave', 'learn.tempo', 'learn.returnRaga', 'audio.tempo', 'audio.notesPerBeat', 'audio.bowing', 'ui.showSpeed', 'music.twoForms', 'music.anya'];
   const isTouchDevice = (navigator.maxTouchPoints || 0) > 0 || 'ontouchstart' in window;
 
   let phase = 'begin';               // 'begin' | 'calibrate' | 'play'
@@ -4862,7 +5109,13 @@ const App = (() => {
   }
   let dirCache = { raga: null, d: null };
   function dirSlots() {
-    if (dirCache.raga !== CONFIG.music.raga) dirCache = { raga: CONFIG.music.raga, d: Music.directionSlots(CONFIG.music.raga) };
+    if (dirCache.raga !== CONFIG.music.raga) {
+      const raga = CONFIG.music.raga, d = Music.directionSlots(raga);
+      const swaras = Music.RAGAS[raga].swaras;
+      d.anya = Music.SLOTS.flatMap((slot, i) => swaras[slot]?.anya ? [i] : []);
+      d.split = d.anya.concat(Music.SLOTS.flatMap((slot, i) => swaras[slot]?.down ? [i] : []));
+      dirCache = { raga, d };
+    }
     return dirCache.d;
   }
   // a fretless glide can be very slow (a swara a second): only a finger that is really still has stopped
@@ -4870,6 +5123,7 @@ const App = (() => {
   const entryOpts = e => Object.assign(gestOpts(e.half), contOn(e) ? STILL : {}, {
     landAny: contOn(e),
     geom: e.geom, startSlot: e.startSlot, startRow: e.half, aro: dirSlots().up, avaro: dirSlots().down,
+    split: CONFIG.music.twoForms === 'split' ? dirSlots().split : dirSlots().anya,
   });
 
   function recompute() {
@@ -4913,34 +5167,32 @@ const App = (() => {
     }
   }
   /** Which form a touch at height y on this finger asks for: 1 higher (upper part), -1 lower, 0 no split. */
-  function formAt(half, finger, y) {
-    if (CONFIG.music.twoForms !== 'split' || !model || !splitRef || !splitRef[half] || splitRef[half][finger] == null || y == null) return 0;
-    return y < othersY(model.halves[half].zones, finger) + splitRef[half][finger] ? 1 : -1;
+  function formAt(half, finger, y, anya) {
+    if ((!anya && CONFIG.music.twoForms !== 'split') || !model || splitRef?.[half]?.[finger] == null || y == null) return 0;
+    const H = model.halves[half], offset = othersY(H.zones, finger) + splitRef[half][finger] - y;
+    // A comfortable centre for the usual note. The small label is at 0.26 spacings.
+    if (anya && Math.abs(offset) < H.spacing * 0.16) return 0;
+    return offset > 0 ? 1 : -1;
   }
   /**
    * A slide's place k (0 lower Sa .. 7 Sa'; beyond the ends of a row: -1 the Ni below Sa, 8 the
    * Ri above Sa' ...): which form of a two-form swara the finger at (x, y) asks for, as the
-   * resolveSlot direction; 0 if that swara has one form. Within its own row and finger place,
+   * high (+1) or low (-1) form. Within its own row and finger place,
    * as for a tap; anywhere else, above or below the nearest finger place of the row it is in.
    */
-  function slotFormDir(k, x, y) {
+  function slotForm(k, x, y, form) {
+    // Only a deliberate diagonal can introduce an anya swara during a slide.
+    if (form) return form;
     if (CONFIG.music.twoForms !== 'split' || !model || y == null) return 0;
     const slot = Music.SLOTS[((k % 7) + 7) % 7], e = Music.RAGAS[CONFIG.music.raga].swaras[slot];
     if (!e || !e.down) return 0;
     const meanY = h => { const zs = model.halves[h].zones; return Inference.FINGERS.reduce((a, f) => a + zs[f].y, 0) / 4; };
     const row = Math.abs(y - meanY('lower')) <= Math.abs(y - meanY('upper')) ? 'lower' : 'upper';
     const own = k >= 0 && k <= 7 ? (k < 4 ? 'lower' : 'upper') : null;
-    if (own === row) return formDir(slot, formAt(row, Inference.FINGERS[k % 4], y));
+    if (own === row) return formAt(row, Inference.FINGERS[k % 4], y);
     // past the end of a row (the Ni below Sa): above or below the nearest finger place of the row (Sa)
     const z = Inference.FINGERS.map(f => model.halves[row].zones[f]).reduce((a, b) => (Math.abs(b.x - x) < Math.abs(a.x - x) ? b : a));
-    return formDir(slot, y < z.y ? 1 : -1);
-  }
-  /** The resolveSlot direction that gives the higher (form 1) or lower (-1) form of this slot's swara; 0 if one form. */
-  function formDir(slot, form) {
-    const e = form && Music.RAGAS[CONFIG.music.raga].swaras[slot];
-    if (!e || !e.down) return 0;
-    const hiDir = e.semi > e.down.semi ? 1 : -1;
-    return form > 0 ? hiDir : -hiDir;
+    return y < z.y ? 1 : -1;
   }
 
   // ---- pitch of a finger entry --------------------------------------------------
@@ -4955,14 +5207,15 @@ const App = (() => {
     if (!r) return null;
     // a swara with two forms (Desh's N3 / N2): the upper or lower part of the finger's place;
     // by direction instead, below the last note plays the avarohanam form
-    const fd = formDir(r.swara, formAt(entry.half, entry.finger, entry.y));
-    if (fd) r = Music.resolveSlot(CONFIG.music.raga, entry.slot, CONFIG.music.missingSlot, fd);
+    const swara = Music.RAGAS[CONFIG.music.raga].swaras[r.swara];
+    const form = (swara.down || swara.anya) && formAt(entry.half, entry.finger, entry.y, swara.anya);
+    if (form) r = Music.resolveSlot(CONFIG.music.raga, entry.slot, CONFIG.music.missingSlot, 0, form);
     else if (lastSemi != null && r.semi + 12 * entry.octave < lastSemi) r = Music.resolveSlot(CONFIG.music.raga, entry.slot, CONFIG.music.missingSlot, -1);
     entry.slotSemi = r.semi;
     entry.baseSemi = r.semi + 12 * entry.octave;
     const p = Music.stepSwara(CONFIG.music.raga, entry.baseSemi, entry.jaruSteps || 0);
     entry.pitchSemi = p.semi;
-    entry.label = Music.labelOf(CONFIG.music.raga, p.semi);
+    entry.label = Music.labelOf(CONFIG.music.raga, p.semi, true);
     return baseMidi + p.semi;
   }
   /** Jaru glide time: the setting, but never longer than the tempo leaves room for. */
@@ -5144,9 +5397,9 @@ const App = (() => {
 
   // ---- zone slides -------------------------------------------------------------
   /** Semitones above middle Sa for slot k of a zone slide (0 = Sa ... 7 = Sa'), or null if the raga omits it. */
-  function slotSemi(e, k, dir = 0) {
+  function slotSemi(e, k, dir = 0, form = 0) {
     const o = Math.floor(k / 7), j = k - 7 * o;
-    const r = Music.resolveSlot(CONFIG.music.raga, Music.SLOTS[j], 'disable', dir);
+    const r = Music.resolveSlot(CONFIG.music.raga, Music.SLOTS[j], 'disable', dir, form);
     return r ? r.semi + 12 * (o + e.octave) : null;
   }
   // Independent moves already have a rhythm. Only space out multiple discrete
@@ -5224,12 +5477,16 @@ const App = (() => {
     const dir = (e.tracker && e.tracker.dir) < 0 ? -1 : 1;    // gliding down: the avarohanam forms
     const D = Gestures.DEFAULTS, x = e.lx != null ? e.lx : e.x, y = e.ly != null ? e.ly : e.y;
     // a swara with two forms follows the finger's height, as for a tap (Desh: N3 above, N2 below)
-    const dirs = [];
-    for (let k = D.zoneMin; k <= D.zoneMax; k++) dirs.push(slotFormDir(k, x, y) || dir);
-    const key = CONFIG.music.raga + '|' + e.octave + '|' + dirs.join('');
+    const forms = [];
+    const diagonal = e.tracker?.diagonal;
+    for (let k = D.zoneMin; k <= D.zoneMax; k++) {
+      const form = slotForm(k, x, y, diagonal?.slot === k && diagonal.form);
+      forms.push(form);
+    }
+    const key = CONFIG.music.raga + '|' + e.octave + '|' + dir + '|' + forms.join('');
     if (e.anchorKey !== key) {
       const out = [];
-      for (let k = D.zoneMin; k <= D.zoneMax; k++) { const semi = slotSemi(e, k, dirs[k - D.zoneMin]); if (semi != null) out.push({ k, semi }); }
+      for (let k = D.zoneMin; k <= D.zoneMax; k++) { const semi = slotSemi(e, k, dir, forms[k - D.zoneMin]); if (semi != null) out.push({ k, semi }); }
       e.anchors = out; e.anchorKey = key;
     }
     return e.anchors;
@@ -5284,14 +5541,14 @@ const App = (() => {
     }
     if (!e.played) { clearTimeout(e.timer); if (sound(e)) afterSound(e); }
     // sliding onto a swara with two forms: the finger's height there picks it, as for a tap
-    const semi = slotSemi(e, ev.slot, slotFormDir(ev.slot, p.x, p.y) || ev.dir);
+    const semi = slotSemi(e, ev.slot, ev.dir, slotForm(ev.slot, p.x, p.y, ev.form));
     if (semi == null) return;
     // Anchor the correction at the previous resting place, before changing
     // e.midi. One move can span several swaras.
     if (e.hold && contOn(e) && !ev.land) releaseHold(e, e.hold.s);
     e.pitchSemi = semi;
     lastSemi = semi;
-    e.label = Music.labelOf(CONFIG.music.raga, semi);
+    e.label = Music.labelOf(CONFIG.music.raga, semi, true);
     e.midi = baseMidi + semi;
     liveTrace?.('zone', { id: e.id, slot: ev.slot, midi: e.midi, voiceKey: e.voiceKey });
     slideSound(e, e.midi, ev.stepMs, p, Object.assign({ slot: ev.slot, dir: ev.dir, why: ev.why }, ev.land ? { land: true } : {}));
@@ -5668,9 +5925,11 @@ const App = (() => {
     const slots = [...CONFIG.layout.halves.lower, ...CONFIG.layout.halves.upper];
     const gone = slots.filter(sl => !Music.resolveSlot(raga, sl, 'disable'));
     const split = CONFIG.music.twoForms === 'split';
+    const extra = Music.SLOTS.map(sl => R.swaras[sl]?.anya?.variant).filter(Boolean);
+    if (extra.length) return R.name + ' · Anya swaras ' + extra.join(' ') + ' · Swipe 45° toward the small label';
     const two = Music.SLOTS.filter(sl => R.swaras[sl] && R.swaras[sl].down).map(sl => {
       const a = R.swaras[sl], b = a.down, [hi, lo] = a.semi > b.semi ? [a, b] : [b, a];
-      return split ? `${sl} finger: upper part ${hi.variant}, lower part ${lo.variant}` : `${sl} ${a.variant.slice(1)} up, ${b.variant.slice(1)} down`;
+      return split ? `${sl} · swipe 45° up for ${hi.variant}, down for ${lo.variant}` : `${sl} ${a.variant.slice(1)} up, ${b.variant.slice(1)} down`;
     });
     if (two.length) return `${R.name} · ${two.join('; ')}` + (gone.length ? ` · no ${gone.join(', ')}` : '');
     if (!gone.length) return R.name;
@@ -5684,7 +5943,7 @@ const App = (() => {
   // Snapshot the shipped playing defaults before loading any personal settings.
   // Share the hand, music and privacy choices. Keep the guide toggle separate
   // so an eyes-free player can try Beginner without losing their usual display.
-  const shared = ['layout.handedness', 'audio.instrument', 'audio.masterVolume', 'music.raga',
+  const shared = ['layout.handedness', 'audio.instrument', 'audio.masterVolume', 'music.raga', 'music.anya',
     'learn.song', 'learn.returnRaga', 'logging.persist'];
   const modeKeys = PERSISTED.filter(k => !shared.includes(k));
   const snapshot = () => Object.fromEntries(modeKeys.map(k => [k, getPath(k)]));
@@ -5710,6 +5969,11 @@ const App = (() => {
       else if (k in o && getPath(k) !== undefined) setPath(k, o[k]);
     }
     if (!CONFIG.instruments[CONFIG.audio.instrument]) CONFIG.audio.instrument = 'mandolin';
+    const saved = CONFIG.music.anya;
+    CONFIG.music.anya = {};
+    for (const key of Object.keys(Music.RAGAS)) {
+      if (Array.isArray(saved?.[key])) CONFIG.music.anya[key] = Music.setAnya(key, saved[key]);
+    }
   }
   function switchMode(next) {
     if (mode === next) return;
@@ -5734,6 +5998,10 @@ const App = (() => {
     }
   }
   function applySetting(key, byLesson) {
+    if (key === 'music.anya') {
+      dirCache.raga = null;
+      Learn.refreshForms();
+    }
     if (key === 'music.raga' && !byLesson) CONFIG.learn.returnRaga = null;   // the player chose this raga: it stays
     if (key === 'music.raga' || key === 'music.missingSlot') setTimeout(showRaga, 0);
     if (key.startsWith('music.') || key === 'audio.instrument') {
