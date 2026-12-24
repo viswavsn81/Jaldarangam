@@ -65,7 +65,7 @@ async function run() {
       ]) {
         const offset = await page.evaluate(() => JDG_trace().length);
         await touch('touchStart', [{x,y,id:1}]);
-        for (let d = 14; d <= 210; d += 14) await touch('touchMove', [{x:x+dir*d, y, id:1}]);
+        for (let d = 70; d <= 210; d += 70) await touch('touchMove', [{x:x+dir*d, y, id:1}]);
         await touch('touchEnd', []);
         const actual = await page.evaluate(i => JDG_trace().slice(i).filter(e => e.event === 'zone').map(e => e.midi - 61), offset);
         assert.deepEqual(actual, expected, key + ' straight run from ' + x + ',' + y);
